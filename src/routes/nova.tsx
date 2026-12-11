@@ -537,7 +537,7 @@ function Formulario({ chave }: { chave: string }) {
               setPreparando(true);
               setErro("");
               try {
-                const convertidas = [];
+                const convertidas: string[] = [];
                 for (const arquivo of arquivos) convertidas.push(await fotoDeEntrada(arquivo));
                 setFotos((v) => [...v, ...convertidas]);
               } catch (error) {

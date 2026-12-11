@@ -260,16 +260,14 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await page.locator("form select").selectOption("Motosserra");
   await page.locator('textarea[placeholder="O que o cliente relatou"]').fill("Motor não liga");
   await page.getByLabel("Acessórios entregues").fill("Lâmina e cinto");
-  await page
-    .getByLabel("Fotos da entrada")
-    .setInputFiles({
-      name: "teste.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6u2kAAAAASUVORK5CYII=",
-        "base64",
-      ),
-    });
+  await page.getByLabel("Fotos da entrada").setInputFiles({
+    name: "teste.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAHUlEQVR4nGP0ymliIBcwka1zVPOo5lHNo5qpohkAMKYBYDdIrEgAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  });
   await expect(page.getByAltText("Foto selecionada 1")).toBeVisible();
   await page.goto("/ordens");
   await page.goto("/nova");
