@@ -11,6 +11,8 @@ SELECT
   to_regclass('public.cobrancas') IS NOT NULL AS cobrancas_exists,
   to_regclass('public.documentos_fiscais') IS NOT NULL AS documentos_fiscais_exists;
 
+SELECT to_regclass('public.ordens') IS NOT NULL AS has_table \gset
+\if :has_table
 SELECT
   count(*) AS ordens_count,
   count(*) FILTER (WHERE jsonb_typeof(itens) IS DISTINCT FROM 'array') AS invalid_items_shape,
@@ -25,6 +27,7 @@ FROM (
   GROUP BY user_id, numero
   HAVING count(*) > 1
 ) duplicates;
+\endif
 
 SELECT
   EXISTS (
@@ -46,6 +49,8 @@ SELECT
   to_regprocedure('public.ritmeia_preparar_nfse(uuid,uuid,text)') IS NOT NULL
     AS nfse_draft_rpc_exists;
 
+SELECT to_regclass('public.clientes') IS NOT NULL AS has_table \gset
+\if :has_table
 SELECT
   count(*) AS clientes_count,
   count(*) FILTER (
@@ -55,13 +60,20 @@ SELECT
   ) AS invalid_fiscal_documents,
   count(*) FILTER (WHERE uf IS NOT NULL AND uf !~ '^[A-Z]{2}$') AS invalid_uf
 FROM public.clientes;
+\endif
 
+SELECT to_regclass('public.equipamentos') IS NOT NULL AS has_table \gset
+\if :has_table
 SELECT count(*) AS equipamentos_count FROM public.equipamentos;
+\endif
 
+SELECT to_regclass('public.documentos_fiscais') IS NOT NULL AS has_table \gset
+\if :has_table
 SELECT
   count(*) AS fiscal_documents_count,
   count(*) FILTER (WHERE status='emitido') AS emitted_count,
   count(*) FILTER (WHERE ambiente='producao') AS production_fiscal_rows
 FROM public.documentos_fiscais;
+\endif
 
 ROLLBACK;

@@ -147,6 +147,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply schema and migration in disposable database
         run: |
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20260927193602_fd1d9671-18d6-440f-a56d-3b5e9af0b8db.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/legacy.sql
@@ -157,6 +158,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20260929010000_preparacao_nfse.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261001090000_cnpj_alfanumerico.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261001233000_nfse_emissao_nacional.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211143829_ritmeia_restringir_funcao_numeracao_os.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211145000_ritmeia_indices_politicas.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
       - name: Verify numbering, permissions, RLS and payment rules
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/phase2.sql
       - name: Verify assisted charges and explicit confirmation

@@ -17,6 +17,8 @@ migrations=(
   supabase/migrations/20260929010000_preparacao_nfse.sql
   supabase/migrations/20261001090000_cnpj_alfanumerico.sql
   supabase/migrations/20261001233000_nfse_emissao_nacional.sql
+  supabase/migrations/20261211143829_ritmeia_restringir_funcao_numeracao_os.sql
+  supabase/migrations/20261211145000_ritmeia_indices_politicas.sql
 )
 
 for migration in "${migrations[@]}"; do
