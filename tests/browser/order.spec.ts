@@ -32,13 +32,15 @@ async function autenticarTeste(page: Page) {
       }),
     );
   }, user);
-  return userId;
+  return user;
 }
 
 test("an authenticated user can create an OS and reopen it in a mobile viewport", async ({
   page,
 }) => {
-  const userId = await autenticarTeste(page);
+  const user = await autenticarTeste(page);
+  const userId = user.id;
+  let entrada: Record<string, unknown> | null = null;
   let saved: Record<string, unknown> | null = null;
   let savedClient: Record<string, unknown> | null = null;
   let savedEquipment: Record<string, unknown> | null = null;
@@ -47,7 +49,12 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   let dataReads = 0;
   await page.route("https://example.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === "/rest/v1/clientes") {
+    if (url.pathname === "/rest/v1/entrada_comprovantes") {
+      if (route.request().method() === "POST") {
+        entrada = route.request().postDataJSON();
+        await route.fulfill({ status: 201, body: "" });
+      } else await route.fulfill({ json: entrada ? [entrada] : [] });
+    } else if (url.pathname === "/rest/v1/clientes") {
       if (route.request().method() === "POST") {
         const posted = JSON.parse(route.request().postData() ?? "{}");
         savedClient = {
@@ -252,11 +259,39 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de teste");
   await page.locator("form select").selectOption("Motosserra");
   await page.locator('textarea[placeholder="O que o cliente relatou"]').fill("Motor não liga");
+  await page.getByLabel("Acessórios entregues").fill("Lâmina e cinto");
+  await page
+    .getByLabel("Fotos da entrada")
+    .setInputFiles({
+      name: "teste.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6u2kAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+  await expect(page.getByAltText("Foto selecionada 1")).toBeVisible();
+  await page.goto("/ordens");
+  await page.goto("/nova");
+  await expect(page.getByLabel("Acessórios entregues")).toHaveValue("Lâmina e cinto");
+  await expect(page.getByAltText("Foto selecionada 1")).toBeVisible();
   await page.getByRole("button", { name: "Salvar entrada" }).click();
 
   await expect(page).toHaveURL(/\/ordem\//);
   await expect(page.getByText("OS-0001").first()).toBeVisible();
   await expect(page.getByText("Cliente de teste").first()).toBeVisible();
+  await expect(page.locator("#comprovante-entrada")).toContainText("Lâmina e cinto");
+  await expect(page.getByAltText("Foto de entrada 1")).toBeVisible();
+  for (const width of [390, 1365]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ media: "print" });
+    await expect(page.getByText("Comprovante de entrada — Ritmeia", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Imprimir comprovante de entrada" }),
+    ).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   expect(saved).not.toBeNull();
   expect(savedClient).not.toBeNull();
   expect(savedEquipment).not.toBeNull();
@@ -352,7 +387,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
 });
 
 test("busca de balcão e acesso aos saldos além dos 30 primeiros", async ({ page }) => {
-  const owner = await autenticarTeste(page);
+  const { id: owner } = await autenticarTeste(page);
   const ordens = Array.from({ length: 31 }, (_, i) => ({
     id: "ordem-" + i,
     user_id: owner,

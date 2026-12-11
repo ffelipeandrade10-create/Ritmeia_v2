@@ -160,7 +160,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261001233000_nfse_emissao_nacional.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211143829_ritmeia_restringir_funcao_numeracao_os.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211145000_ritmeia_indices_politicas.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211173000_entrada_comprovante.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
+      - name: Verify private intake receipts
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/entrada-comprovantes.sql
       - name: Verify numbering, permissions, RLS and payment rules
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/phase2.sql
       - name: Verify assisted charges and explicit confirmation
@@ -177,3 +180,13 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/nfse-preparation.sql
       - name: Verify idempotent National NFS-e DPS numbering
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/nfse-sequence.sql
+      - name: Restore disposable backup and compare application data and permissions
+        run: |
+          pg_dump -Fc -f "$RUNNER_TEMP/ritmeia.dump"
+          createdb ritmeia_restaurada
+          pg_restore --exit-on-error -d ritmeia_restaurada "$RUNNER_TEMP/ritmeia.dump"
+          for db in oficinia_test ritmeia_restaurada; do
+            pg_dump -d "$db" --data-only --schema=public | sed -E '/^\\(un)?restrict /d' > "$RUNNER_TEMP/$db.sql"
+          done
+          diff "$RUNNER_TEMP/oficinia_test.sql" "$RUNNER_TEMP/ritmeia_restaurada.sql"
+          psql -X -v ON_ERROR_STOP=1 -d ritmeia_restaurada -f supabase/tests/entrada-comprovantes.sql

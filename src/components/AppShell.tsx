@@ -60,6 +60,12 @@ export function AppShell({
     void carregar();
     const { data } = supabase.auth.onAuthStateChange((e, session) => {
       if (e === "SIGNED_OUT") {
+        try {
+          for (const key of Object.keys(sessionStorage))
+            if (key.startsWith("ritmeia-entrada-v1:")) sessionStorage.removeItem(key);
+        } catch {
+          /* Storage may be disabled. */
+        }
         limparOrdens();
         limparClientes();
         irParaLogin();

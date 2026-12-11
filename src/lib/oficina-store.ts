@@ -195,6 +195,10 @@ const getSnapshot = () => state;
 const EMPTY: Ordem[] = [];
 const getServerSnapshot = () => EMPTY;
 
+export function usuarioDaOficina() {
+  return usuarioAtivo;
+}
+
 export function useOrdens() {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

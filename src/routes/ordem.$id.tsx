@@ -1,7 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, Printer, Trash2 } from "lucide-react";
+import { ArrowLeft, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { ComprovanteEntrada } from "@/components/ComprovanteEntrada";
 import { CobrancaAssistida } from "@/components/CobrancaAssistida";
 import { NfsePreparation } from "@/components/NfsePreparation";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -90,44 +91,7 @@ function Detalhe() {
           <ArrowLeft className="h-4 w-4" /> Todas as ordens
         </Link>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 font-semibold print:hidden"
-        >
-          <Printer className="h-4 w-4" /> Imprimir comprovante de entrada
-        </button>
-        <style>{`
-          @media print {
-            body * { visibility: hidden !important; }
-            #comprovante-entrada, #comprovante-entrada * { visibility: visible !important; }
-            #comprovante-entrada {
-              display: block !important; position: absolute; inset: 0 auto auto 0;
-              width: 100%; color: black; background: white; padding: 12mm;
-              overflow-wrap: anywhere;
-            }
-          }
-        `}</style>
-        <article id="comprovante-entrada" className="hidden print:block">
-          <h1 className="text-xl font-bold">Comprovante de entrada — Ritmeia</h1>
-          <p>Ordem: {ordem.numero}</p>
-          <p>Entrada: {dataHora(ordem.criadaEm)}</p>
-          <p>Cliente: {ordem.cliente}</p>
-          <p>Telefone: {ordem.telefone || "Não informado"}</p>
-          <p>
-            Equipamento: {[ordem.tipoMaquina, ordem.marca, ordem.modelo].filter(Boolean).join(" ")}
-          </p>
-          <p>Número de série: {ordem.serie || "Não informado"}</p>
-          <p>Problema relatado: {ordem.problema}</p>
-          <p>Observações: {ordem.observacoes || "—"}</p>
-          <p>Previsão: {ordem.prazo ? dataHora(ordem.prazo) : "A definir"}</p>
-          <p className="mt-6">Acessórios entregues: __________________________________</p>
-          <p className="mt-8">Assinatura do cliente: __________________________________</p>
-          <p className="mt-8">Assinatura da oficina: __________________________________</p>
-          <p className="mt-4 text-sm">
-            Comprovante de entrada. Não é nota fiscal nem confirmação de pagamento.
-          </p>
-        </article>
+        <ComprovanteEntrada key={ordem.id} ordem={ordem} />
 
         <section className={bloco}>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
