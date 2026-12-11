@@ -14,6 +14,46 @@ export type Database = {
         Update: { acessorios?: string; fotos?: string[] };
         Relationships: [];
       };
+      fornecedores: {
+        Row: { id: string; user_id: string; nome: string; contato: string };
+        Insert: { id: string; nome: string; contato: string };
+        Update: never;
+        Relationships: [];
+      };
+      pecas_estoque: {
+        Row: {
+          id: string;
+          user_id: string;
+          nome: string;
+          minimo: number;
+          saldo: number;
+          custo_medio: number;
+        };
+        Insert: { id: string; nome: string; minimo: number };
+        Update: never;
+        Relationships: [];
+      };
+      movimentos_estoque: {
+        Row: {
+          id: string;
+          user_id: string;
+          peca_id: string;
+          fornecedor_id: string | null;
+          tipo: string;
+          quantidade: number;
+          custo_unitario: number;
+          criado_em: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      despesas_oficina: {
+        Row: { id: string; user_id: string; descricao: string; valor: number; dia: string };
+        Insert: { id: string; descricao: string; valor: number; dia: string };
+        Update: never;
+        Relationships: [];
+      };
       clientes: {
         Row: {
           id: string;
@@ -352,6 +392,17 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      ritmeia_movimentar_estoque: {
+        Args: {
+          p_id: string;
+          p_peca: string;
+          p_tipo: string;
+          p_quantidade: number;
+          p_custo: number;
+          p_fornecedor: string | null;
+        };
+        Returns: undefined;
+      };
       oficinia_criar_cobranca: {
         Args: { p_ordem: string; p_id: string; p_valor: number; p_forma: string };
         Returns: Database["public"]["Tables"]["cobrancas"]["Row"];

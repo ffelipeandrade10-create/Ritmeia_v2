@@ -93,6 +93,12 @@ function Painel() {
           >
             Ver ordens <ArrowUpRight className="h-4 w-4" />
           </Link>
+          <Link
+            to="/estoque"
+            className="inline-flex min-h-12 items-center rounded-xl border px-5 font-semibold"
+          >
+            Estoque e custos
+          </Link>
         </div>
       </section>
 

@@ -1,0 +1,7 @@
+# Homologação com dados fictícios
+
+O cenário de entrada usa uma roçadeira, um cliente fictício, uma foto de teste e dois acessórios. A navegação saiu de Nova entrada para Ordens e voltou antes de salvar. O navegador recuperou os campos e a foto e abriu a OS após a gravação. As impressões de celular (390 px) e desktop (1365 px) produziram PDFs A4 de uma página com OS, cliente, acessórios, foto e assinaturas. O navegador confirmou o manifesto, o service worker ativo e a ausência de URLs de clientes, ordens e financeiro no cache de páginas.
+
+A verificação contínua inclui esse fluxo no Chromium, os testes de isolamento de registros de entrada em PostgreSQL e a restauração de um arquivo pg_dump em outro banco. O teste de restauração compara os dados públicos e executa o teste de permissões novamente no banco restaurado.
+
+Nesta fase corrigimos o preparo das fotos em TypeScript e a incompatibilidade entre versões de pg_dump e PostgreSQL no teste de restauração. O commit b2a20ec passou por build, lint, banco, contêiner e navegador antes da publicação em homologação. O teste de celular usou uma janela emulada no Chromium.

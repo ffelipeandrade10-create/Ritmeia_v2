@@ -128,10 +128,12 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
     });
   }
 
+  function mensagem(c: Cobranca) {
+    return `Olá, ${ordem.cliente}! Referente à ${ordem.numero}, o valor solicitado é ${moeda(Number(c.valor))} (${c.forma}). Após realizar o pagamento pelo meio já combinado, avise a oficina. A confirmação será feita após conferência do recebimento.`;
+  }
   async function copiar(c: Cobranca) {
-    const texto = `Olá, ${ordem.cliente}! Referente à ${ordem.numero}, o valor solicitado é ${moeda(Number(c.valor))} (${c.forma}). Após realizar o pagamento pelo meio já combinado, avise a oficina. A confirmação será feita após conferência do recebimento.`;
     try {
-      await navigator.clipboard.writeText(texto);
+      await navigator.clipboard.writeText(mensagem(c));
       setAviso("Mensagem copiada. Envie pelo WhatsApp ou outro canal.");
     } catch {
       setErro("Não foi possível copiar. Confira a permissão do navegador.");
@@ -233,6 +235,14 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
                 >
                   Copiar mensagem
                 </button>
+                <a
+                  href={"https://wa.me/?text=" + encodeURIComponent(mensagem(c))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-xl border px-3 text-xs font-semibold"
+                >
+                  Abrir no WhatsApp
+                </a>
                 {c.status === "aguardando" && (
                   <button
                     disabled={ocupado}

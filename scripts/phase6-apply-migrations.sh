@@ -20,6 +20,7 @@ migrations=(
   supabase/migrations/20261211143829_ritmeia_restringir_funcao_numeracao_os.sql
   supabase/migrations/20261211145000_ritmeia_indices_politicas.sql
   supabase/migrations/20261211173000_entrada_comprovante.sql
+  supabase/migrations/20261211174000_estoque_custos.sql
 )
 
 for migration in "${migrations[@]}"; do
