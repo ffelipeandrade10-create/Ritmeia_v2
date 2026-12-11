@@ -114,7 +114,9 @@ function Detalhe() {
           <p>Entrada: {dataHora(ordem.criadaEm)}</p>
           <p>Cliente: {ordem.cliente}</p>
           <p>Telefone: {ordem.telefone || "Não informado"}</p>
-          <p>Equipamento: {[ordem.tipoMaquina, ordem.marca, ordem.modelo].filter(Boolean).join(" ")}</p>
+          <p>
+            Equipamento: {[ordem.tipoMaquina, ordem.marca, ordem.modelo].filter(Boolean).join(" ")}
+          </p>
           <p>Número de série: {ordem.serie || "Não informado"}</p>
           <p>Problema relatado: {ordem.problema}</p>
           <p>Observações: {ordem.observacoes || "—"}</p>
@@ -122,7 +124,9 @@ function Detalhe() {
           <p className="mt-6">Acessórios entregues: __________________________________</p>
           <p className="mt-8">Assinatura do cliente: __________________________________</p>
           <p className="mt-8">Assinatura da oficina: __________________________________</p>
-          <p className="mt-4 text-sm">Comprovante de entrada. Não é nota fiscal nem confirmação de pagamento.</p>
+          <p className="mt-4 text-sm">
+            Comprovante de entrada. Não é nota fiscal nem confirmação de pagamento.
+          </p>
         </article>
 
         <section className={bloco}>
