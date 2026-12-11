@@ -4,7 +4,8 @@ services:
   - type: web
     name: ritmeia-homologacao
     runtime: docker
-    branch: feature/ritmeia-v12-integracoes
+    plan: free
+    branch: feature/ritmeia-v13-melhorias
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
