@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
 
+import { safeNext } from "../../src/lib/safe-next";
+
+test("return paths preserve internal destinations and fall back to home for invalid targets", () => {
+  expect(safeNext("/ordens?status=aberta")).toBe("/ordens?status=aberta");
+  expect(safeNext("/login")).toBe("/");
+  expect(safeNext("https://example.org")).toBe("/");
+  expect(safeNext(undefined)).toBe("/");
+});
+
 test("anonymous access redirects to login and invalid password shows a safe error", async ({
   page,
 }) => {
@@ -8,7 +17,11 @@ test("anonymous access redirects to login and invalid password shows a safe erro
       await route.fulfill({
         status: 400,
         contentType: "application/json",
-        body: JSON.stringify({ code: "invalid_credentials", msg: "Invalid login credentials" }),
+        body: JSON.stringify({
+          error_code: "invalid_credentials",
+          code: "invalid_credentials",
+          msg: "Invalid login credentials",
+        }),
       });
     } else {
       await route.fulfill({ status: 401, contentType: "application/json", body: "{}" });
@@ -43,4 +56,18 @@ test("Ritmeia stays light even when the device prefers dark mode", async ({ page
   expect(scheme).toContain("light");
   expect(background).not.toBe("rgb(0, 0, 0)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});
+
+test("login shows a connection error and allows another attempt", async ({ page }) => {
+  await page.route("https://example.supabase.co/**", (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await page.goto("/login");
+  await page.getByLabel("E-mail").fill("teste@example.com");
+  await page.getByLabel("Senha").fill("senha-teste");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Confira sua conexão");
+  await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Não tem conta? Criar agora" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

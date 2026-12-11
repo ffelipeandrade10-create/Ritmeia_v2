@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isAuthError, isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { RitmeiaBrand } from "@/components/RitmeiaBrand";
 import { supabase } from "@/integrations/supabase/client";
@@ -29,33 +30,56 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const googleAtivo = import.meta.env["VITE_GOOGLE_AUTH_ENABLED"] === "true";
 
-  const ir = () => {
-    window.location.href = next;
-  };
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => data.session && ir());
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => s && ir());
-    return () => data.subscription.unsubscribe();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session) {
+        active = false;
+        window.location.replace(next);
+      }
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, [next]);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
-    if (modo === "entrar") {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: senha });
-      if (error) setMsg("E-mail ou senha incorretos.");
-    } else {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password: senha,
-        options: { emailRedirectTo: window.location.origin + next },
-      });
-      setMsg(error ? error.message : "Enviamos um link para seu e-mail. Confirme para entrar.");
+    try {
+      const credentials = { email: email.trim(), password: senha };
+      const { data, error } =
+        modo === "entrar"
+          ? await supabase.auth.signInWithPassword(credentials)
+          : await supabase.auth.signUp({
+              ...credentials,
+              options: { emailRedirectTo: window.location.origin + next },
+            });
+      if (error) throw error;
+      if (modo === "criar" && !data.session) {
+        setMsg("Enviamos um link para seu e-mail. Confirme para entrar.");
+      }
+    } catch (error) {
+      if (isAuthError(error) && error.code === "invalid_credentials") {
+        setMsg("E-mail ou senha incorretos.");
+      } else if (isAuthError(error) && error.code === "email_not_confirmed") {
+        setMsg("Confirme seu e-mail pelo link recebido antes de entrar.");
+      } else if (isAuthError(error) && error.status === 429) {
+        setMsg("Muitas tentativas. Aguarde um pouco antes de tentar de novo.");
+      } else if (isAuthRetryableFetchError(error) || error instanceof TypeError) {
+        setMsg("Não foi possível conectar ao Ritmeia. Confira sua conexão e tente de novo.");
+      } else {
+        setMsg(
+          modo === "entrar"
+            ? "Não foi possível entrar agora. Tente de novo."
+            : "Não foi possível criar a conta. Confira os dados e tente de novo.",
+        );
+      }
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function google() {
@@ -91,6 +115,8 @@ function Login() {
           <input
             type="email"
             required
+            aria-label="E-mail"
+            autoComplete="email"
             placeholder="E-mail"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -100,6 +126,8 @@ function Login() {
             type="password"
             required
             minLength={6}
+            aria-label="Senha"
+            autoComplete={modo === "entrar" ? "current-password" : "new-password"}
             placeholder="Senha"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
@@ -114,7 +142,7 @@ function Login() {
             disabled={busy}
             className="h-12 rounded-xl bg-accent font-bold text-accent-foreground disabled:opacity-60"
           >
-            {modo === "entrar" ? "Entrar" : "Criar conta"}
+            {busy ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}
           </button>
         </form>
         {googleAtivo ? (
@@ -128,7 +156,11 @@ function Login() {
           </button>
         ) : null}
         <button
-          onClick={() => setModo(modo === "entrar" ? "criar" : "entrar")}
+          disabled={busy}
+          onClick={() => {
+            setMsg(null);
+            setModo(modo === "entrar" ? "criar" : "entrar");
+          }}
           className="mt-4 min-h-11 w-full rounded-xl text-sm font-medium text-muted-foreground hover:bg-secondary"
         >
           {modo === "entrar" ? "Não tem conta? Criar agora" : "Já tenho conta"}
