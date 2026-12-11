@@ -144,7 +144,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
       - name: Apply schema and migration in disposable database
         run: |
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
@@ -182,12 +182,12 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/nfse-sequence.sql
       - name: Restore disposable backup and compare application data and permissions
         run: |
-          export PATH="/usr/lib/postgresql/16/bin:$PATH"
-          pg_dump -Fc -f "$RUNNER_TEMP/ritmeia.dump"
+          container=${{ job.services.postgres.id }}
+          docker exec "$container" pg_dump -U postgres -d oficinia_test -Fc -f /tmp/ritmeia.dump
           createdb ritmeia_restaurada
-          pg_restore --exit-on-error -d ritmeia_restaurada "$RUNNER_TEMP/ritmeia.dump"
+          docker exec "$container" pg_restore -U postgres --exit-on-error -d ritmeia_restaurada /tmp/ritmeia.dump
           for db in oficinia_test ritmeia_restaurada; do
-            pg_dump -d "$db" --data-only --schema=public | sed -E '/^\\(un)?restrict /d' > "$RUNNER_TEMP/$db.sql"
+            docker exec "$container" pg_dump -U postgres -d "$db" --data-only --schema=public | sed -E '/^\\(un)?restrict /d' > "$RUNNER_TEMP/$db.sql"
           done
           diff "$RUNNER_TEMP/oficinia_test.sql" "$RUNNER_TEMP/ritmeia_restaurada.sql"
           psql -X -v ON_ERROR_STOP=1 -d ritmeia_restaurada -f supabase/tests/entrada-comprovantes.sql
