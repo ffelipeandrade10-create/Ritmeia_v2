@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { AppShell } from "@/components/AppShell";
+import { filtroDeBuscaOrdem } from "@/lib/busca-ordem";
 import { moeda, pago, saldo, total, useOrdens } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/financeiro")({
@@ -26,6 +27,7 @@ function Financeiro() {
   const [mes, setMes] = useState(mesAtual);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState("Todos");
+  const [limite, setLimite] = useState(30);
   const [avisos, setAvisos] = useState<Cobranca[]>([]);
   const [erroAvisos, setErroAvisos] = useState("");
   useEffect(() => {
@@ -80,14 +82,9 @@ function Financeiro() {
     const cobrancas = ativos.filter((o) => saldo(o) > 0);
     return { pagamentos, recebido, aberto, orcamentos, formas, cobrancas };
   }, [ordens, mes]);
+  const encontra = filtroDeBuscaOrdem(busca);
   const visiveis = info.cobrancas.filter((o) => {
-    if (
-      ![o.cliente, o.numero, o.tipoMaquina, o.marca, o.modelo]
-        .join(" ")
-        .toLocaleLowerCase("pt-BR")
-        .includes(busca.toLocaleLowerCase("pt-BR"))
-    )
-      return false;
+    if (!encontra(o)) return false;
     return filtro === "Todos" || (filtro === "Parcial" ? pago(o) > 0 : pago(o) === 0);
   });
   const cards = [
@@ -227,14 +224,20 @@ function Financeiro() {
             <input
               aria-label="Buscar ordem ou cliente"
               value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar cliente, máquina ou OS..."
+              onChange={(e) => {
+                setBusca(e.target.value);
+                setLimite(30);
+              }}
+              placeholder="Cliente, telefone, máquina, série ou OS"
               className={campo}
             />
             <select
               aria-label="Filtrar pagamento"
               value={filtro}
-              onChange={(e) => setFiltro(e.target.value)}
+              onChange={(e) => {
+                setFiltro(e.target.value);
+                setLimite(30);
+              }}
               className={campo}
             >
               <option>Todos</option>
@@ -243,7 +246,7 @@ function Financeiro() {
             </select>
           </div>
           <div className="space-y-2">
-            {visiveis.slice(0, 30).map((o) => (
+            {visiveis.slice(0, limite).map((o) => (
               <Link
                 key={o.id}
                 to="/ordem/$id"
@@ -267,10 +270,14 @@ function Financeiro() {
                 </div>
               </Link>
             ))}
-            {visiveis.length > 30 && (
-              <p className="text-xs text-muted-foreground">
-                Exibindo os 30 primeiros resultados. Refine a busca.
-              </p>
+            {visiveis.length > limite && (
+              <button
+                type="button"
+                className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold"
+                onClick={() => setLimite((atual) => atual + 30)}
+              >
+                Mostrar mais saldos ({limite} de {visiveis.length})
+              </button>
             )}
             {!visiveis.length && (
               <p className="text-sm text-muted-foreground">Nenhum saldo encontrado.</p>

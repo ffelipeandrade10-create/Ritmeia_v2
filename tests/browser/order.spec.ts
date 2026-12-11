@@ -1,8 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("an authenticated user can create an OS and reopen it in a mobile viewport", async ({
-  page,
-}) => {
+async function autenticarTeste(page: Page) {
   const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const user = {
     id: userId,
@@ -34,7 +32,13 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
       }),
     );
   }, user);
+  return userId;
+}
 
+test("an authenticated user can create an OS and reopen it in a mobile viewport", async ({
+  page,
+}) => {
+  const userId = await autenticarTeste(page);
   let saved: Record<string, unknown> | null = null;
   let savedClient: Record<string, unknown> | null = null;
   let savedEquipment: Record<string, unknown> | null = null;
@@ -345,4 +349,43 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   const readsBeforeResume = dataReads;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect.poll(() => dataReads).toBeGreaterThan(readsBeforeResume);
+});
+
+test("busca de balcão e acesso aos saldos além dos 30 primeiros", async ({ page }) => {
+  const owner = await autenticarTeste(page);
+  const ordens = Array.from({ length: 31 }, (_, i) => ({
+    id: "ordem-" + i,
+    user_id: owner,
+    cliente: i === 30 ? "José Alves" : "Oficina " + i,
+    numero: "OS-" + i,
+    tipo_maquina: "Roçadeira",
+    problema: "Falha ao ligar",
+    serie: "SER-" + i,
+    telefone: i === 30 ? "(35) 99999-3210" : null,
+    status: "Concluída",
+    criada_em: "2026-10-01T12:00:00Z",
+    historico: [],
+    itens: [{ valor: 100 }],
+    pagamentos: [],
+    revisao: 0,
+  }));
+  await page.route("https://example.supabase.co/**", (route) =>
+    route.fulfill({
+      json: new URL(route.request().url()).pathname === "/rest/v1/ordens" ? ordens : [],
+    }),
+  );
+  await page.goto("/financeiro");
+  const mais = page.getByRole("button", { name: "Mostrar mais saldos (30 de 31)" });
+  await mais.click();
+  await expect(page.getByText("José Alves", { exact: true })).toBeVisible();
+  await page.getByLabel("Buscar ordem ou cliente").fill("35999993210");
+  await expect(page.getByText("José Alves", { exact: true })).toBeVisible();
+  await expect(page.getByText("Oficina 0", { exact: true })).toHaveCount(0);
+  await page.goto("/ordens");
+  const busca = page.getByLabel("Buscar ordens de serviço");
+  for (const termo of ["jose alves", "SER-30", "99999-3210"]) {
+    await busca.fill(termo);
+    await expect(page.getByText("José Alves", { exact: true })).toBeVisible();
+    await expect(page.getByText("Oficina 0", { exact: true })).toHaveCount(0);
+  }
 });

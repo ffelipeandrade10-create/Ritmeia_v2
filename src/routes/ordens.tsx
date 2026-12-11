@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Search, Plus, ClipboardList, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { filtroDeBuscaOrdem } from "@/lib/busca-ordem";
 import { StatusBadge } from "@/components/StatusBadge";
 import { STATUSES, atrasada, dataCurta, moeda, saldo, useOrdens } from "@/lib/oficina-store";
 
@@ -26,17 +27,8 @@ function Ordens() {
   const [filtro, setFiltro] = useState<string>("Todas");
 
   const lista = useMemo(() => {
-    const b = busca.trim().toLowerCase();
-    return ordens.filter((o) => {
-      const okFiltro = filtro === "Todas" || o.status === filtro;
-      const okBusca =
-        !b ||
-        [o.cliente, o.numero, o.tipoMaquina, o.marca, o.modelo, o.problema]
-          .join(" ")
-          .toLowerCase()
-          .includes(b);
-      return okFiltro && okBusca;
-    });
+    const encontra = filtroDeBuscaOrdem(busca);
+    return ordens.filter((o) => (filtro === "Todas" || o.status === filtro) && encontra(o));
   }, [ordens, busca, filtro]);
 
   return (
@@ -62,7 +54,7 @@ function Ordens() {
         <input
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar cliente, máquina ou nº da OS"
+          placeholder="Cliente, telefone, máquina, série ou OS"
           aria-label="Buscar ordens de serviço"
           className="w-full min-h-12 rounded-xl border border-input bg-card py-3 pl-11 pr-4 text-base outline-none focus:border-accent"
         />
