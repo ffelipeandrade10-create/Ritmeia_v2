@@ -57,6 +57,7 @@ test("NFS-e stays disabled by default", () => {
   expect(config.enabled).toBe(false);
   expect(config.ready).toBe(false);
   expect(config.missing).toEqual([]);
+  expect(config.invalid).toEqual([]);
 });
 
 test("NFS-e reports missing server configuration without exposing secret values", () => {

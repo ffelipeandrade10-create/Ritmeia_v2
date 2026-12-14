@@ -40,3 +40,6 @@ if grep -q 'Lovable App' "$root"; then
   exit 1
 fi
 echo INDEPENDENT_NODE_RUNTIME_SMOKE_PASSED
+for route in mcp .well-known/oauth-protected-resource; do
+  test "$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/$route")" = 404
+done

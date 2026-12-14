@@ -1,3 +1,4 @@
+import { AssistenteLocal } from "@/components/AssistenteLocal";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Plus,
@@ -99,7 +100,22 @@ function Painel() {
           >
             Estoque e custos
           </Link>
+          <Link
+            to="/equipe"
+            className="inline-flex min-h-12 items-center rounded-xl border px-5 font-semibold"
+          >
+            Equipe
+          </Link>
         </div>
+        <AssistenteLocal
+          totais={{
+            atrasos: atrasadas.length,
+            retirada: prontas.length,
+            diagnostico: diagnostico.length,
+            manutencao: emManutencao.length,
+            pecas: ordens.filter((o) => o.status === "Aguardando peças").length,
+          }}
+        />
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo da oficina">

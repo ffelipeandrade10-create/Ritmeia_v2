@@ -76,7 +76,8 @@ export function getNfseServerConfig() {
   if (codigoServicoMunicipal && !/^[0-9]{3}$/.test(codigoServicoMunicipal)) {
     invalid.push("NFSE_CODIGO_SERVICO_MUNICIPAL");
   }
-  if (!serieDps || serieDps < 1 || serieDps > 99999) invalid.push("NFSE_SERIE_DPS");
+  if (env("NFSE_SERIE_DPS") && (!serieDps || serieDps < 1 || serieDps > 99999))
+    invalid.push("NFSE_SERIE_DPS");
   if (opcaoSimplesNacional && !/^[123]$/.test(opcaoSimplesNacional)) {
     invalid.push("NFSE_OP_SIMP_NAC");
   }

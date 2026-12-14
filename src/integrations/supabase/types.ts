@@ -54,6 +54,18 @@ export type Database = {
         Update: never;
         Relationships: [];
       };
+      equipe_convites: {
+        Row: { id: string; dono: string; nome: string; funcao: string; expira: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      equipe_membros: {
+        Row: { membro: string; dono: string; nome: string; funcao: string; criado_em: string };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       clientes: {
         Row: {
           id: string;
@@ -392,6 +404,23 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      ritmeia_convidar: { Args: { p_nome: string; p_funcao: string }; Returns: string };
+      ritmeia_aceitar_convite: { Args: { p_codigo: string }; Returns: undefined };
+      ritmeia_fila: {
+        Args: { p_dono: string; p_inicio: number };
+        Returns: {
+          id: string;
+          numero: string;
+          tipo_maquina: string;
+          prazo: string | null;
+          status: string;
+          revisao: number;
+        }[];
+      };
+      ritmeia_status_tecnico: {
+        Args: { p_dono: string; p_ordem: string; p_status: string; p_revisao: number };
+        Returns: undefined;
+      };
       ritmeia_movimentar_estoque: {
         Args: {
           p_id: string;

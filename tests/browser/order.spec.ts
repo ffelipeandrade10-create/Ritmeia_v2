@@ -465,3 +465,50 @@ test("estoque mantém os valores do mês corretos mesmo após falha de rede", as
   await page.getByRole("button", { name: "Tentar novamente" }).click();
   await expect(page.getByText(/Resultado:.*40,00/).first()).toBeVisible();
 });
+
+test("equipe e assistente local em tela pequena", async ({ page }) => {
+  const usuario = await autenticarTeste(page);
+  const dono = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  let status = "Recebida";
+  let entrou = false;
+  await page.route("https://example.supabase.co/**", async (route) => {
+    const req = route.request();
+    const recurso = new URL(req.url()).pathname.split("/").pop();
+    if (recurso === "ritmeia_convidar") return route.fulfill({ json: dono });
+    if (recurso === "ritmeia_aceitar_convite") entrou = true;
+    if (recurso === "equipe_membros" && entrou)
+      return route.fulfill({
+        json: [{ membro: usuario.id, dono, nome: "Teste", funcao: "tecnico" }],
+      });
+    if (recurso === "ritmeia_fila")
+      return route.fulfill({
+        json: [{ id: dono, numero: "OS-0123", tipo_maquina: "Gerador", status, revisao: 1 }],
+      });
+    if (recurso === "ritmeia_status_tecnico") status = req.postDataJSON().p_status;
+    return route.fulfill({ json: [] });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  const sessao = await page.context().newCDPSession(page);
+  await sessao.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await page.goto("/");
+  await page.getByText("Assistente local", { exact: true }).click();
+  const perguntar = page.getByLabel("Pergunta sobre as ordens");
+  await perguntar.fill("Quantas peças em atraso?");
+  await perguntar.press("Enter");
+  await expect(page.locator("details")).toContainText("Aguardando peças · 0");
+  await expect(page.locator("details")).toContainText("Serviços atrasados · 0");
+  await perguntar.fill("registrar pagamento");
+  await perguntar.press("Enter");
+  await expect(page.locator("details")).toContainText("Pergunte sobre");
+  await page.getByRole("link", { name: "Equipe", exact: true }).click();
+  await page.getByLabel("Nome na equipe").fill("Teste");
+  await page.getByText("Gerar convite").click();
+  await expect(page.locator("code")).toHaveText(dono);
+  await page.getByLabel("Código recebido").fill(dono);
+  await page.getByText("Aceitar convite").click();
+  await page.getByText("Ver fila").click();
+  await page.getByLabel("Novo andamento de OS-0123").selectOption("Pronta");
+  await page.getByText("Salvar andamento").click();
+  await expect(page.getByText(/Pronta · Sem prazo/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

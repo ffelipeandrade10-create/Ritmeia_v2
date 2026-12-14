@@ -11,10 +11,13 @@ import mcp from "../lib/mcp/index";
 export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {
-      ANY: createTanStackMcpHandler(mcp, {
-        resourcePath: "/mcp",
-        metadataPath: "/.well-known/oauth-protected-resource",
-      }),
+      ANY:
+        process.env.RITMEIA_EXTERNAL_MCP === "enabled"
+          ? createTanStackMcpHandler(mcp, {
+              resourcePath: "/mcp",
+              metadataPath: "/.well-known/oauth-protected-resource",
+            })
+          : () => new Response(null, { status: 404 }),
     },
   },
 });
