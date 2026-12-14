@@ -331,6 +331,10 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await cobrancas.getByRole("textbox", { name: "Valor da cobrança" }).fill("60");
   await cobrancas.getByRole("button", { name: "Preparar cobrança" }).click();
   await expect(cobrancas.getByRole("button", { name: "Cliente avisou que pagou" })).toBeVisible();
+  const compartilhar = cobrancas.getByRole("link", { name: "Abrir no WhatsApp" });
+  const destino = new URL((await compartilhar.getAttribute("href"))!);
+  expect(destino.origin).toBe("https://wa.me");
+  expect(destino.searchParams.get("text")).toContain("OS-0001");
   await cobrancas.getByRole("button", { name: "Cliente avisou que pagou" }).click();
   await expect(cobrancas).toContainText("Cliente informou");
   await expect(itens).toContainText("R$ 100,00");
@@ -421,4 +425,43 @@ test("busca de balcão e acesso aos saldos além dos 30 primeiros", async ({ pag
     await expect(page.getByText("José Alves", { exact: true })).toBeVisible();
     await expect(page.getByText("Oficina 0", { exact: true })).toHaveCount(0);
   }
+});
+
+test("estoque mantém os valores do mês corretos mesmo após falha de rede", async ({ page }) => {
+  await autenticarTeste(page);
+  let falha = false;
+  await page.route("https://example.supabase.co/**", async (route) => {
+    const tabela = new URL(route.request().url()).pathname.split("/").pop();
+    if (tabela === "despesas_oficina" && falha) {
+      await route.abort();
+      return;
+    }
+    const dados: Record<string, object[]> = {
+      pecas_estoque: [{ id: "p", nome: "Filtro", saldo: 1, minimo: 1 }],
+      movimentos_estoque: [
+        {
+          id: "s",
+          peca_id: "p",
+          quantidade: 2,
+          tipo: "saida",
+          custo_unitario: 5,
+          criado_em: new Date().toISOString(),
+        },
+      ],
+      despesas_oficina: [{ id: "d", descricao: "Luz", valor: 30, dia: "2026-12-01" }],
+    };
+    await route.fulfill({ json: dados[tabela ?? ""] ?? [] });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/estoque");
+  await expect(page.getByText(/Repor estoque/)).toBeVisible();
+  await expect(page.getByText(/Resultado:.*40,00/).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  falha = true;
+  await page.getByLabel("Mês de referência").fill("2025-05");
+  await expect(page.getByText("Resultado indisponível.")).toBeVisible();
+  await expect(page.getByText("Luz", { exact: false })).toBeHidden();
+  falha = false;
+  await page.getByRole("button", { name: "Tentar novamente" }).click();
+  await expect(page.getByText(/Resultado:.*40,00/).first()).toBeVisible();
 });

@@ -46,11 +46,13 @@ function Estoque() {
     [carregando, setCarregando] = useState(true),
     [erro, setErro] = useState(""),
     [aviso, setAviso] = useState("");
+  const [falhaCarga, setFalhaCarga] = useState(false);
   const pedido = useRef({ assinatura: "", id: "" });
   const bloqueado = useRef(false);
   useEffect(() => {
     let ativo = true;
     setCarregando(true);
+    setFalhaCarga(false);
     setErro("");
     const [ano, m] = mes.split("-").map(Number);
     if (!ano || !m) return;
@@ -93,7 +95,7 @@ function Estoque() {
         }
       })
       .catch(() => {
-        if (ativo) setErro("Não foi possível carregar o estoque. Tente atualizar.");
+        if (ativo) setFalhaCarga(true);
       })
       .finally(() => {
         if (ativo) setCarregando(false);
@@ -104,7 +106,7 @@ function Estoque() {
   }, [mes, versao]);
   async function salvar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (bloqueado.current) return;
+    if (bloqueado.current || carregando || falhaCarga) return;
     const form = e.currentTarget,
       fd = new FormData(form),
       v = (k: string) => String(fd.get(k) ?? "").trim(),
@@ -158,6 +160,7 @@ function Estoque() {
       }
       pedido.current = { assinatura: "", id: "" };
       form.reset();
+      setMes(acao === "despesa" ? v("dia").slice(0, 7) : diaLocal(new Date()).slice(0, 7));
       setAviso("Registro salvo.");
       reler((n) => n + 1);
     } catch (err) {
@@ -167,6 +170,8 @@ function Estoque() {
       setOcupado(false);
     }
   }
+  const porPeca = new Map(pecas.map((p) => [p.id, p.nome]));
+  const porFornecedor = new Map(fornecedores.map((f) => [f.id, f.nome]));
   const receita = ordens
     .filter((o) => {
       const d = o.concluidaEm || o.entregueEm;
@@ -183,7 +188,15 @@ function Estoque() {
   const gastos = despesas.reduce((s, x) => s + x.valor, 0),
     resultado = receita - custo - gastos;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 [overflow-wrap:anywhere]">
+      {falhaCarga && (
+        <div role="alert" className={bloco}>
+          Falha ao carregar o estoque.{" "}
+          <button type="button" className="font-bold" onClick={() => reler((n) => n + 1)}>
+            Tentar novamente
+          </button>
+        </div>
+      )}
       <section className={bloco}>
         <h2 className="font-bold">Lançamento</h2>
         <label>
@@ -300,7 +313,7 @@ function Estoque() {
           )}
           <button
             className="min-h-11 rounded-xl bg-accent px-4 font-bold text-accent-foreground"
-            disabled={ocupado || carregando}
+            disabled={ocupado || carregando || falhaCarga}
           >
             Salvar lançamento
           </button>
@@ -312,7 +325,7 @@ function Estoque() {
         )}
         {aviso && <p role="status">{aviso}</p>}
       </section>
-      <section className={bloco}>
+      <section hidden={carregando || falhaCarga} className={bloco}>
         <h2 className="font-bold">Peças e reposição</h2>
         {pecas.length === 0 ? (
           <p>Nenhuma peça cadastrada.</p>
@@ -338,7 +351,9 @@ function Estoque() {
             className={campo}
           />
         </label>
-        {carregando ? (
+        {falhaCarga ? (
+          <p>Resultado indisponível.</p>
+        ) : carregando ? (
           <p>Carregando…</p>
         ) : (
           <>
@@ -356,7 +371,7 @@ function Estoque() {
           </>
         )}
       </section>
-      <section className={bloco}>
+      <section hidden={carregando || falhaCarga} className={bloco}>
         <h2 className="font-bold">Movimentos do mês</h2>
         {movs.length === 0 ? (
           <p>Nenhuma movimentação.</p>
@@ -364,11 +379,9 @@ function Estoque() {
           movs.map((x) => (
             <p key={x.id}>
               {new Date(x.criado_em).toLocaleDateString("pt-BR")} ·{" "}
-              {x.tipo === "saida" ? "Saída" : "Entrada"} ·{" "}
-              {pecas.find((p) => p.id === x.peca_id)?.nome} · {x.quantidade} un. ×{" "}
-              {moeda(x.custo_unitario)}{" "}
-              {x.fornecedor_id &&
-                "· " + (fornecedores.find((f) => f.id === x.fornecedor_id)?.nome ?? "")}
+              {x.tipo === "saida" ? "Saída" : "Entrada"} · {porPeca.get(x.peca_id)} · {x.quantidade}{" "}
+              un. × {moeda(x.custo_unitario)}{" "}
+              {x.fornecedor_id && "· " + (porFornecedor.get(x.fornecedor_id) ?? "")}
             </p>
           ))
         )}
@@ -383,7 +396,7 @@ function Estoque() {
           ))
         )}
       </section>
-      <details className={bloco}>
+      <details hidden={carregando || falhaCarga} className={bloco}>
         <summary>Fornecedores ({fornecedores.length})</summary>
         {fornecedores.map((f) => (
           <p key={f.id}>

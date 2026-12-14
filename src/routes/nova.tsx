@@ -93,9 +93,16 @@ function Nova() {
 }
 function EntradaAutenticada() {
   const dono = usuarioDaOficina();
-  return dono ? <Formulario key={dono} chave={"ritmeia-entrada-v1:" + dono} /> : null;
+  const [versao, reiniciar] = useState(0);
+  return dono ? (
+    <Formulario
+      key={dono + ":" + versao}
+      chave={"ritmeia-entrada-v1:" + dono}
+      reiniciar={() => reiniciar((v) => v + 1)}
+    />
+  ) : null;
 }
-function Formulario({ chave }: { chave: string }) {
+function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void }) {
   const [inicial] = useState(() => abrirRascunho(chave));
   const navigate = useNavigate();
   const clientes = useClientes();
@@ -201,7 +208,10 @@ function Formulario({ chave }: { chave: string }) {
 
   function selecionarMaquina(id: string) {
     setEquipamentoId(id);
-    if (!id) return;
+    if (!id) {
+      setF((p) => ({ ...p, tipoMaquina: "", marca: "", modelo: "", serie: "" }));
+      return;
+    }
     const maquina = equipamentos.find((equipamento) => equipamento.id === id);
     if (!maquina) return;
     setF((p) => ({
@@ -219,7 +229,7 @@ function Formulario({ chave }: { chave: string }) {
       setErro("Preencha cliente, tipo de máquina e problema relatado.");
       return;
     }
-    if (salvando) return;
+    if (salvando || preparando) return;
     setSalvando(true);
     setErro("");
     try {
@@ -294,6 +304,25 @@ function Formulario({ chave }: { chave: string }) {
 
   return (
     <form onSubmit={salvar} className="mx-auto max-w-2xl space-y-5">
+      {(f.cliente || f.problema || f.acessorios || fotos.length > 0) && (
+        <button
+          type="button"
+          className="min-h-11 font-semibold text-muted-foreground"
+          disabled={salvando || preparando}
+          onClick={() => {
+            if (!window.confirm("Descartar os dados e as fotos deste rascunho?")) return;
+            try {
+              sessionStorage.removeItem(chave);
+            } catch {
+              setErro("Não foi possível apagar o rascunho nesta aba.");
+              return;
+            }
+            reiniciar();
+          }}
+        >
+          Descartar rascunho
+        </button>
+      )}
       <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
         <div className="mb-4">
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
