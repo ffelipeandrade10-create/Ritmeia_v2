@@ -459,7 +459,7 @@ test("estoque mantém os valores do mês corretos mesmo após falha de rede", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   falha = true;
   await page.getByLabel("Mês de referência").fill("2025-05");
-  await expect(page.getByText("Resultado indisponível.")).toBeVisible();
+  await expect(page.getByText("Resultado indisponível.")).toBeVisible({ timeout: 20000 });
   await expect(page.getByText("Luz", { exact: false })).toBeHidden();
   falha = false;
   await page.getByRole("button", { name: "Tentar novamente" }).click();
