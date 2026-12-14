@@ -7,6 +7,14 @@ DECLARE
 BEGIN
  PERFORM set_config('request.jwt.claim.sub',a::text,true);
  INSERT INTO public.ordens(id,cliente,tipo_maquina,problema) VALUES(os,'Fictício','Gerador','Teste');
+ convite:=public.ritmeia_convidar('Cancelado','consulta');
+ DELETE FROM public.equipe_convites WHERE dono=a AND nome='Cancelado';
+ PERFORM set_config('request.jwt.claim.sub',b::text,true);
+ BEGIN
+  PERFORM public.ritmeia_aceitar_convite(convite);
+  RAISE EXCEPTION 'Convite cancelado aceito' USING ERRCODE='23514';
+ EXCEPTION WHEN raise_exception THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
  convite:=public.ritmeia_convidar('Consulta','consulta');
  PERFORM set_config('request.jwt.claim.sub',b::text,true);
  PERFORM public.ritmeia_aceitar_convite(convite);

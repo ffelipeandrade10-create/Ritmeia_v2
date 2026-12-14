@@ -12,7 +12,7 @@ export const Route = createFileRoute("/mcp")({
   server: {
     handlers: {
       ANY:
-        process.env.RITMEIA_EXTERNAL_MCP === "enabled"
+        process.env["RITMEIA_EXTERNAL_MCP"] === "enabled"
           ? createTanStackMcpHandler(mcp, {
               resourcePath: "/mcp",
               metadataPath: "/.well-known/oauth-protected-resource",
