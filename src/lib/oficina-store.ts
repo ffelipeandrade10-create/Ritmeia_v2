@@ -571,3 +571,21 @@ export async function estornarPagamento(ordem: string, id: string, motivo: strin
   if (error) throw Error("Estorno sem confirmação. Confira a ordem e tente novamente.");
   await loadOrdens();
 }
+
+export async function conferirRecibo(ordem: Ordem) {
+  const versao = sessaoVersao;
+  const { data, error } = await supabase.from("ordens").select("*").eq("id", ordem.id).single();
+  if (
+    error ||
+    !data ||
+    versao !== sessaoVersao ||
+    data.user_id !== usuarioAtivo ||
+    data.id !== ordem.id ||
+    data.revisao !== ordem.revisao ||
+    data.status !== ordem.status ||
+    JSON.stringify(data.pagamentos) !== JSON.stringify(ordem.pagamentos) ||
+    JSON.stringify(data.itens) !== JSON.stringify(ordem.itens) ||
+    state.find((o) => o.id === ordem.id) !== ordem
+  )
+    throw Error("Atualize a ordem.");
+}

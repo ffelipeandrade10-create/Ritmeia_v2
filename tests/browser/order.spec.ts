@@ -797,3 +797,75 @@ test("fechamento baixa e confere cópia protegida da conta", async ({ page }) =>
   await page.getByRole("button", { name: "Conferir arquivo" }).click();
   await expect(page.getByText(/Cópia conferida/)).toBeVisible();
 });
+
+test("recibo automático, reimpressão e bloqueio após estorno em outra sessão", async ({ page }) => {
+  const user = await autenticarTeste(page);
+  const data = new Date().toISOString();
+  const ordem = {
+    id: "os-recibo",
+    user_id: user.id,
+    cliente: "Ficha QA",
+    numero: "OS-1401",
+    tipo_maquina: "Gerador",
+    problema: "Informação interna",
+    status: "Pronta",
+    criada_em: data,
+    concluida_em: data,
+    revisao: 1,
+    historico: [],
+    itens: [{ id: "i", descricao: "Filtro", tipo: "Peça", valor: 1250 }],
+    pagamentos: [{ id: "p1", valor: 250, forma: "Pix", data }],
+  };
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      parte = new URL(req.url()).pathname.split("/").pop();
+    if (parte === "oficinia_registrar_pagamento") {
+      const args = req.postDataJSON();
+      ordem.pagamentos.push({
+        id: args.p_pagamento_id,
+        valor: args.p_valor,
+        forma: args.p_forma,
+        data,
+      });
+      ordem.revisao++;
+      return r.fulfill({ json: ordem });
+    }
+    return r.fulfill({
+      json:
+        parte === "ordens" ? (req.headers()["accept"]?.includes("object") ? ordem : [ordem]) : [],
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/ordem/os-recibo");
+  await expect(page.getByText("Recibo disponível")).toHaveCount(0);
+  await page.getByText(/Preencher saldo de/).click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  await page.getByLabel("Nome da oficina").fill("Oficina QA");
+  await page.getByLabel("CNPJ (opcional)").fill("11222333000181");
+  await page.getByText("Salvar dados da oficina").click();
+  await expect(page.locator("details[open] article")).toContainText("11.222.333/0001-81");
+  await page.reload();
+  await page.getByText("Recibo disponível").click();
+  await expect(page.locator("details[open] article")).toContainText("Oficina QA");
+  await page.evaluate(() => {
+    window.print = () => {
+      if (document.body.hasAttribute("data-imprimir-recibo")) document.title = "Imprimiu QA";
+    };
+  });
+  const imprimir = page.getByText("Imprimir ou salvar em PDF");
+  await imprimir.click();
+  await expect(page).toHaveTitle("Imprimiu QA");
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => document.body.setAttribute("data-imprimir-recibo", ""));
+  await expect(page.locator("#recibo-para-impressao")).toBeVisible();
+  await expect(page.locator("#comprovante-entrada")).toBeHidden();
+  await expect(page.locator("#recibo-para-impressao")).toContainText("1.250,00");
+  await page.evaluate(() => document.body.removeAttribute("data-imprimir-recibo"));
+  await expect(page.locator("#recibo-para-impressao")).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
+  ordem.pagamentos.pop();
+  ordem.revisao++;
+  await imprimir.click();
+  await expect(page.getByText(/Não foi possível confirmar a quitação/)).toBeVisible();
+});

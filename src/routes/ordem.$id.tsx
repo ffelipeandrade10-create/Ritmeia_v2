@@ -1,3 +1,4 @@
+import { Recibo } from "@/components/Recibo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
@@ -175,6 +176,7 @@ function Ficha({ id }: { id: string }) {
             </a>
           ))}
         </nav>
+        <Recibo ordem={ordem} />
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />
 
         <section className={bloco}>

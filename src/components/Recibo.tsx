@@ -1,0 +1,286 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ReceiptText, Printer } from "lucide-react";
+import { usuarioDaOficina, moeda, total, type Ordem, conferirRecibo } from "@/lib/oficina-store";
+import { fotoDeEntrada } from "@/lib/entrada";
+import { formatarCnpj, quitada } from "@/lib/recibo";
+
+const inicial = { nome: "", cnpj: "", local: "São Lourenço – MG", logo: "" };
+type Perfil = typeof inicial;
+function ler(chave: string) {
+  try {
+    const p = JSON.parse(localStorage.getItem(chave) ?? "null") as Perfil | null;
+    if (
+      p &&
+      typeof p.nome === "string" &&
+      typeof p.local === "string" &&
+      typeof p.cnpj === "string" &&
+      typeof p.logo === "string" &&
+      (!p.logo || p.logo.startsWith("data:image/jpeg;base64,"))
+    )
+      return p;
+  } catch {
+    /* navegador sem armazenamento */
+  }
+  return inicial;
+}
+const campo = "w-full rounded-lg p-2 border bg-card text-base";
+export function Recibo({ ordem: o }: { ordem: Ordem }) {
+  const conta = usuarioDaOficina();
+  return conta ? <Painel key={conta} chave={"ritmeia-oficina-v1:" + conta} o={o} /> : null;
+}
+function Painel({ chave, o }: { chave: string; o: Ordem }) {
+  const [perfil, salvar] = useState(() => ler(chave));
+  const [edicao, editar] = useState(perfil);
+  const [config, configurar] = useState(!perfil.nome);
+  const [erro, avisar] = useState("");
+  const [ocupado, ocupar] = useState(false);
+  const ref = useRef<HTMLDetailsElement>(null);
+  const pronto = quitada(o);
+  const anterior = useRef(pronto);
+  useEffect(() => {
+    if (pronto && !anterior.current && ref.current) {
+      ref.current.open = true;
+      ref.current.scrollIntoView({ block: "start" });
+    } else if (!pronto && anterior.current && ref.current) {
+      ref.current.open = false;
+      avisar("");
+    }
+    anterior.current = pronto;
+  }, [pronto]);
+  const folha = (
+    <article className="bg-white text-slate-950 p-4 rounded-lg text-sm space-y-4 [overflow-wrap:anywhere]">
+      <div className="flex items-center gap-3 border-b-2 border-slate-900 pb-4">
+        {perfil.logo && (
+          <img className="object-contain w-16 h-16" alt="Logotipo da oficina" src={perfil.logo} />
+        )}
+        <div>
+          <p className="text-lg font-bold">{perfil.nome}</p>
+          {perfil.cnpj && <p>CNPJ {perfil.cnpj}</p>}
+          <p>{perfil.local}</p>
+        </div>
+      </div>
+      <div>
+        <p className="font-bold text-xl">Recibo de pagamento</p>
+        <p>{o.numero} · Sem valor fiscal</p>
+      </div>
+      <p>
+        Recebemos de <strong>{o.cliente}</strong> o valor de <strong>{moeda(total(o))}</strong> pela
+        ordem acima, referente a {[o.tipoMaquina, o.marca, o.modelo].filter(Boolean).join(" ")}.
+      </p>
+      <div className="divide-y">
+        {o.itens.map((i) => (
+          <div key={i.id} className="flex justify-between gap-3 py-2 break-inside-avoid">
+            <span>
+              {i.tipo} · {i.descricao}
+            </span>
+            <span className="shrink-0">{moeda(i.valor)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="border-y border-slate-400 py-3 break-inside-avoid">
+        {o.pagamentos.map((p) => (
+          <p key={p.id} className="flex justify-between gap-2">
+            <span>
+              {new Date(p.data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} ·{" "}
+              {p.forma}
+            </span>
+            <span className="shrink-0">{moeda(p.valor)}</span>
+          </p>
+        ))}
+        <p className="mt-3 flex justify-between font-bold text-base">
+          <span>Total pago</span>
+          <span>{moeda(total(o))}</span>
+        </p>
+      </div>
+      <div className="pt-10 text-center break-inside-avoid">
+        <p className="border-t border-slate-500 pt-2">Assinatura do responsável</p>
+        <p className="mt-3 text-xs">Este recibo não substitui a nota fiscal.</p>
+      </div>
+    </article>
+  );
+  return (
+    <details className="rounded-xl border bg-card px-4 scroll-mt-24" ref={ref}>
+      <summary className="cursor-pointer py-3 font-bold">
+        <ReceiptText className="inline mr-2" size={19} />
+        {pronto ? "Recibo disponível" : "Recibo de pagamento"}
+      </summary>
+      <div className="pb-4 space-y-3">
+        {!pronto && (
+          <p className="text-sm">
+            O recibo aparece quando a máquina estiver pronta ou entregue e o valor total estiver
+            pago.
+          </p>
+        )}
+        {config ? (
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const cnpj = edicao.cnpj.trim() ? formatarCnpj(edicao.cnpj) : "";
+              if (cnpj === null) return avisar("Confira os dígitos do CNPJ.");
+              if (!edicao.nome.trim() || !edicao.local.trim())
+                return avisar("Informe a oficina e a cidade.");
+              const p = { ...edicao, nome: edicao.nome.trim(), cnpj, local: edicao.local.trim() };
+              try {
+                localStorage.setItem(chave, JSON.stringify(p));
+              } catch {
+                return avisar(
+                  "Não foi possível salvar neste navegador. Confira o espaço disponível.",
+                );
+              }
+              salvar(p);
+              editar(p);
+              configurar(false);
+              avisar("");
+            }}
+          >
+            <p className="text-sm">
+              Configure uma vez por navegador e conta. Os dados da oficina ficam neste aparelho.
+            </p>
+            <label>
+              Nome da oficina
+              <input
+                className={campo}
+                required
+                maxLength={100}
+                value={edicao.nome}
+                onChange={(e) => editar({ ...edicao, nome: e.target.value })}
+              />
+            </label>
+            <label>
+              CNPJ (opcional)
+              <input
+                className={campo}
+                maxLength={18}
+                value={edicao.cnpj}
+                onChange={(e) => editar({ ...edicao, cnpj: e.target.value })}
+              />
+            </label>
+            <label>
+              Cidade e estado
+              <input
+                className={campo}
+                required
+                maxLength={90}
+                value={edicao.local}
+                onChange={(e) => editar({ ...edicao, local: e.target.value })}
+              />
+            </label>
+            <label>
+              Logotipo (opcional)
+              <input
+                className="block max-w-full text-sm"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={ocupado}
+                onChange={async (e) => {
+                  const file = e.currentTarget.files?.[0];
+                  if (!file) return;
+                  ocupar(true);
+                  avisar("");
+                  try {
+                    const logo = await fotoDeEntrada(file);
+                    editar((p) => ({ ...p, logo }));
+                  } catch {
+                    avisar("Escolha uma imagem PNG, JPG ou WebP menor que 12 MB.");
+                  } finally {
+                    ocupar(false);
+                  }
+                }}
+              />
+            </label>
+            {edicao.logo && (
+              <div className="flex gap-2">
+                <img
+                  className="w-20 h-16 object-contain"
+                  alt="Prévia do logotipo"
+                  src={edicao.logo}
+                />
+                <button
+                  disabled={ocupado}
+                  type="button"
+                  onClick={() => editar({ ...edicao, logo: "" })}
+                >
+                  Remover logotipo
+                </button>
+              </div>
+            )}
+            <button
+              disabled={ocupado}
+              className="rounded-xl bg-primary text-primary-foreground font-bold"
+            >
+              Salvar dados da oficina
+            </button>
+            {perfil.nome && (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => {
+                  editar(perfil);
+                  configurar(false);
+                  avisar("");
+                }}
+              >
+                Cancelar
+              </button>
+            )}
+          </form>
+        ) : (
+          <>
+            <button className="text-accent font-bold" onClick={() => configurar(true)}>
+              Editar dados da oficina
+            </button>
+            {pronto && (
+              <>
+                {folha}
+                <button
+                  disabled={ocupado}
+                  className="flex w-full gap-2 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold px-2 py-3"
+                  onClick={async () => {
+                    ocupar(true);
+                    avisar("");
+                    try {
+                      await conferirRecibo(o);
+                      if (!ref.current?.open) return;
+                      document.body.setAttribute("data-imprimir-recibo", "");
+                      try {
+                        window.print();
+                      } finally {
+                        document.body.removeAttribute("data-imprimir-recibo");
+                      }
+                    } catch {
+                      avisar(
+                        "Não foi possível confirmar a quitação. Atualize a ordem e confira os pagamentos.",
+                      );
+                    } finally {
+                      ocupar(false);
+                    }
+                  }}
+                >
+                  <Printer size={18} />
+                  {ocupado ? "Conferindo…" : "Imprimir ou salvar em PDF"}
+                </button>
+                {createPortal(
+                  <div id="recibo-para-impressao" className="hidden">
+                    <style>{`@media print {
+ body[data-imprimir-recibo] > :not(#recibo-para-impressao){display:none!important}
+ body[data-imprimir-recibo] > #recibo-para-impressao{display:block!important}
+ }`}</style>
+                    {folha}
+                  </div>,
+                  document.body,
+                )}
+              </>
+            )}
+          </>
+        )}
+        {erro && (
+          <p role="alert" className="text-destructive">
+            {erro}
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
