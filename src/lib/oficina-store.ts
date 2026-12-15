@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { somarReais } from "./dinheiro";
 
 export const STATUSES = [
   "Recebida",
@@ -21,6 +22,7 @@ export type Pagamento = {
 };
 
 export type Item = {
+  pecaId?: string;
   id: string;
   descricao: string;
   tipo: "Peça" | "Mão de obra";
@@ -28,6 +30,7 @@ export type Item = {
 };
 
 export type Evento = {
+  orcamento?: string;
   data: string;
   texto: string;
 };
@@ -259,11 +262,6 @@ async function update(id: string, fn: (o: Ordem) => Ordem): Promise<void> {
   }
 }
 
-export function proximoNumero() {
-  const nums = state.map((o) => Number(o.numero.replace(/\D/g, "")) || 0);
-  return "OS-" + String(Math.max(0, ...nums) + 1).padStart(4, "0");
-}
-
 export async function criarOrdem(
   dados: Pick<
     Ordem,
@@ -319,11 +317,20 @@ export async function criarOrdem(
   return confirmada;
 }
 
-export async function alterarStatus(id: string, status: Status) {
+export async function alterarStatus(id: string, status: Status, revisao?: number) {
   const agora = new Date().toISOString();
   await update(id, (o) => {
+    if (revisao !== undefined && o.revisao !== revisao)
+      throw Error("A ordem mudou. Atualize antes de confirmar a etapa.");
     const hist = [...o.historico];
-    if (status === "Pronta") {
+    if (status === "Aguardando aprovação") {
+      if (!o.itens.length) throw Error("Inclua os itens antes de enviar o orçamento.");
+      hist.push({
+        data: agora,
+        texto: "Orçamento enviado · " + moeda(total(o)),
+        orcamento: JSON.stringify(o.itens),
+      } as Evento);
+    } else if (status === "Pronta") {
       hist.push({ data: agora, texto: "Serviço concluído — máquina pronta para retirada" });
     } else {
       hist.push({ data: agora, texto: `Status alterado para ${status}` });
@@ -331,20 +338,68 @@ export async function alterarStatus(id: string, status: Status) {
     return {
       ...o,
       status,
-      concluidaEm: status === "Pronta" ? agora : o.concluidaEm,
-      entregueEm: status === "Entregue" ? agora : o.entregueEm,
+      // Desfazer uma entrega marcada por engano não muda a data em que o serviço ficou pronto.
+      concluidaEm:
+        status === "Pronta" && !(o.status === "Entregue" && o.concluidaEm) ? agora : o.concluidaEm,
+      entregueEm: status === "Entregue" ? agora : undefined,
       historico: hist,
     };
   });
 }
 
-export async function editarOrdem(id: string, dados: Partial<Ordem>) {
+export async function editarOrdem(id: string, dados: Partial<Ordem>, revisaoAberta?: number) {
   const agora = new Date().toISOString();
-  await update(id, (o) => ({
-    ...o,
-    ...dados,
-    historico: [...o.historico, { data: agora, texto: "Dados da ordem atualizados" }],
-  }));
+  await update(id, (o) => {
+    if (revisaoAberta !== undefined && o.revisao !== revisaoAberta)
+      throw new Error(
+        "A ordem mudou depois que você abriu a edição. Copie o que digitou, feche e abra de novo.",
+      );
+    return {
+      ...o,
+      ...dados,
+      historico: [...o.historico, { data: agora, texto: "Dados da ordem atualizados" }],
+    };
+  });
+}
+
+export function orcamentoVigente(o: Ordem) {
+  return (
+    o.status === "Aguardando aprovação" &&
+    [...o.historico].reverse().find((h) => h.orcamento)?.orcamento === JSON.stringify(o.itens)
+  );
+}
+export async function aprovarOrcamento(id: string, revisao: number) {
+  await update(id, (o) => {
+    if (o.revisao !== revisao || !orcamentoVigente(o))
+      throw Error("Orçamento alterado. Confira e registre o novo envio antes de aprovar.");
+    return {
+      ...o,
+      status: "Em manutenção",
+      historico: [
+        ...o.historico,
+        {
+          data: new Date().toISOString(),
+          texto: "Orçamento aprovado pelo cliente · " + moeda(total(o)),
+        },
+      ],
+    };
+  });
+}
+export async function usarPeca(o: Ordem, peca: string, valor: number, id: string) {
+  const { error } = await supabase.rpc("ritmeia_usar_peca", {
+    p_id: id,
+    p_ordem: o.id,
+    p_revisao: o.revisao,
+    p_peca: peca,
+    p_valor: valor,
+  });
+  if (error)
+    throw Error(
+      error.code === "P0001"
+        ? error.message
+        : "Não foi possível confirmar a saída. Confira a ordem e o estoque.",
+    );
+  await loadOrdens();
 }
 
 export async function adicionarItem(id: string, item: Omit<Item, "id">) {
@@ -360,7 +415,19 @@ export async function adicionarItem(id: string, item: Omit<Item, "id">) {
 }
 
 export async function removerItem(id: string, itemId: string) {
-  await update(id, (o) => ({ ...o, itens: o.itens.filter((i) => i.id !== itemId) }));
+  const agora = new Date().toISOString();
+  await update(id, (o) => {
+    const removido = o.itens.find((i) => i.id === itemId);
+    if (!removido) return o;
+    return {
+      ...o,
+      itens: o.itens.filter((i) => i.id !== itemId),
+      historico: [
+        ...o.historico,
+        { data: agora, texto: `Item removido: ${removido.descricao} (${moeda(removido.valor)})` },
+      ],
+    };
+  });
 }
 
 const pagamentosEmAndamento = new Set<string>();
@@ -444,58 +511,9 @@ export async function excluirOrdem(id: string): Promise<void> {
   }
 }
 
-const dias = (n: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  return d.toISOString();
-};
-
-/** Cria ordens fictícias de exemplo para quem está começando (ação do usuário). */
-export function carregarExemplos() {
-  const ex: Parameters<typeof criarOrdem>[0][] = [
-    {
-      cliente: "João Pereira",
-      telefone: "(31) 98888-1122",
-      tipoMaquina: "Motosserra",
-      marca: "Stihl",
-      modelo: "MS 170",
-      problema: "Não pega a frio e perde força no corte.",
-      prazo: dias(2),
-    },
-    {
-      cliente: "Maria Santos",
-      telefone: "(31) 97777-4455",
-      tipoMaquina: "Roçadeira",
-      marca: "Husqvarna",
-      modelo: "143R",
-      problema: "Vazamento de combustível no tanque.",
-      prazo: dias(3),
-    },
-    {
-      cliente: "Sítio Boa Vista",
-      tipoMaquina: "Gerador",
-      marca: "Toyama",
-      problema: "Gerador liga mas não gera energia.",
-      prazo: dias(-1),
-    },
-    {
-      cliente: "Carlos Dias",
-      telefone: "(31) 96666-7788",
-      tipoMaquina: "Cortador de grama",
-      marca: "Tramontina",
-      problema: "Lâmina desbalanceada, muita vibração.",
-      prazo: dias(0),
-    },
-  ];
-  void Promise.allSettled(ex.map((d) => criarOrdem(d))).then((resultados) => {
-    const falhas = resultados.filter((r) => r.status === "rejected");
-    if (falhas.length) console.error("Falha ao criar ordens de exemplo", falhas);
-  });
-}
-
-export const total = (o: Ordem) => o.itens.reduce((s, i) => s + i.valor, 0);
-export const pago = (o: Ordem) => o.pagamentos.reduce((s, p) => s + p.valor, 0);
-export const saldo = (o: Ordem) => total(o) - pago(o);
+export const total = (o: Ordem) => somarReais(o.itens.map((i) => i.valor));
+export const pago = (o: Ordem) => somarReais(o.pagamentos.map((p) => p.valor));
+export const saldo = (o: Ordem) => somarReais([total(o), -pago(o)]);
 
 export const moeda = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

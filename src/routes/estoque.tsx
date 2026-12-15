@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { moeda, total, useOrdens } from "@/lib/oficina-store";
+import { lerReais } from "@/lib/dinheiro";
 export const Route = createFileRoute("/estoque")({
   component: () => (
     <AppShell title="Estoque e custos">
@@ -119,6 +120,9 @@ function Estoque() {
     setErro("");
     setAviso("");
     try {
+      const valor = acao === "entrada" || acao === "despesa" ? lerReais(v("valor")) : 0;
+      if (!Number.isFinite(valor) || (acao === "despesa" && valor <= 0))
+        throw new Error("Informe o valor em reais, por exemplo 1.250,00.");
       let result;
       if (acao === "peca")
         result = await supabase
@@ -138,7 +142,7 @@ function Estoque() {
         result = await supabase
           .from("despesas_oficina")
           .upsert(
-            { id, descricao: v("nome"), dia: v("dia"), valor: Number(v("valor")) },
+            { id, descricao: v("nome"), dia: v("dia"), valor },
             { onConflict: "id", ignoreDuplicates: true },
           );
       else
@@ -147,7 +151,7 @@ function Estoque() {
           p_peca: v("peca"),
           p_tipo: acao,
           p_quantidade: Number(v("quantidade")),
-          p_custo: Number(v("valor")),
+          p_custo: valor,
           p_fornecedor: v("fornecedor") || null,
         });
       if (result.error) {
@@ -183,8 +187,8 @@ function Estoque() {
     })
     .reduce((s, o) => s + total(o), 0);
   const custo = movs
-    .filter((x) => x.tipo === "saida")
-    .reduce((s, x) => s + x.quantidade * x.custo_unitario, 0);
+    .filter((x) => (x.estorno_de ? x.tipo === "entrada" : x.tipo === "saida"))
+    .reduce((s, x) => s + (x.estorno_de ? -1 : 1) * x.quantidade * x.custo_unitario, 0);
   const gastos = despesas.reduce((s, x) => s + x.valor, 0),
     resultado = receita - custo - gastos;
   return (
@@ -225,7 +229,7 @@ function Estoque() {
               fornecedor: "Salve os dados de quem vende as peças para a oficina.",
               entrada: "Informe quantas peças chegaram e o preço de cada uma.",
               saida:
-                "Registre as peças usadas no serviço. Adicionar um item à ordem não altera o estoque.",
+                "Registre as peças usadas no serviço. Peças retiradas diretamente na ordem já foram descontadas.",
               despesa:
                 "Inclua gastos como aluguel e luz. Não repita o custo das peças lançadas no estoque.",
             }[acao]
@@ -304,9 +308,8 @@ function Estoque() {
               {acao === "entrada" ? "Custo por unidade (R$)" : "Valor da despesa (R$)"}
               <input
                 name="valor"
-                type="number"
-                min={acao === "entrada" ? 0 : 0.01}
-                step="0.01"
+                inputMode="decimal"
+                placeholder="Ex.: 1.250,00"
                 required
                 className={campo}
               />
@@ -394,6 +397,43 @@ function Estoque() {
               {new Date(x.criado_em).toLocaleDateString("pt-BR")} ·{" "}
               {x.tipo === "saida" ? "Saída" : "Entrada"} · {porPeca.get(x.peca_id)} · {x.quantidade}{" "}
               un. × {moeda(x.custo_unitario)}{" "}
+              {x.estorno_de ? (
+                " · Estorno"
+              ) : x.estornado ? (
+                " · Estornado"
+              ) : x.ordem_id ? (
+                " · Retirada na ordem"
+              ) : (
+                <button
+                  className="px-2 font-bold underline"
+                  disabled={ocupado}
+                  onClick={async () => {
+                    if (
+                      !window.confirm(
+                        "Estornar este movimento de " +
+                          x.quantidade +
+                          " unidade(s) de " +
+                          porPeca.get(x.peca_id) +
+                          "?",
+                      )
+                    )
+                      return;
+                    setOcupado(true);
+                    try {
+                      const r = await supabase.rpc("ritmeia_estornar", { p_movimento: x.id });
+                      if (r.error)
+                        window.alert(
+                          r.error.code === "P0001" ? r.error.message : "Não foi possível estornar.",
+                        );
+                      else reler((n) => n + 1);
+                    } finally {
+                      setOcupado(false);
+                    }
+                  }}
+                >
+                  Estornar
+                </button>
+              )}
               {x.fornecedor_id && "· " + (porFornecedor.get(x.fornecedor_id) ?? "")}
             </p>
           ))

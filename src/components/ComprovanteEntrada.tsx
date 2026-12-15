@@ -1,17 +1,29 @@
 import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
-import { lerEntrada, type Anexos } from "@/lib/entrada";
+import { supabase } from "@/integrations/supabase/client";
+import { fotoDeEntrada, lerEntrada, type Anexos } from "@/lib/entrada";
 import { dataHora, type Ordem } from "@/lib/oficina-store";
 
 export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
   const [anexos, setAnexos] = useState<Anexos | null | undefined>();
   const [erro, setErro] = useState("");
+  const [extras, definir] = useState<(Anexos & { id: string; criado_em: string })[]>([]);
+  const [ocupado, bloquear] = useState(false);
+  const [falha, avisar] = useState("");
+  const [pedido, renovar] = useState(() => crypto.randomUUID());
   const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
     let ativo = true;
-    lerEntrada(ordem.id).then(
-      (v) => {
-        if (ativo) setAnexos(v);
+    Promise.all([
+      lerEntrada(ordem.id),
+      supabase.from("entrada_complementos").select("*").eq("ordem_id", ordem.id).order("criado_em"),
+    ]).then(
+      ([v, r]) => {
+        if (ativo) {
+          setAnexos(v);
+          if (r.error) setErro("Complementos indisponíveis.");
+          else definir(Array.isArray(r.data) ? r.data : []);
+        }
       },
       () => {
         if (ativo) setErro("Falha ao carregar acessórios e fotos.");
@@ -39,11 +51,12 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
       )}
       <button
         type="button"
-        disabled={anexos === undefined}
+        disabled={anexos === undefined && !erro}
         onClick={() => window.print()}
         className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 font-semibold print:hidden"
       >
-        <Printer className="h-4 w-4" /> Imprimir comprovante de entrada
+        <Printer className="h-4 w-4" />{" "}
+        {erro ? "Imprimir sem os anexos indisponíveis" : "Imprimir comprovante de entrada"}
       </button>
       <style>{`@media print {
       body:has(#comprovante-entrada) :is(nav,aside,header) {display:none!important}
@@ -71,7 +84,11 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
         </div>
         <p className="whitespace-pre-line">
           <strong>Acessórios entregues</strong> ·{" "}
-          {anexos === undefined ? "Aguardando carregamento" : anexos?.acessorios || "Sem registro"}
+          {anexos === undefined
+            ? erro
+              ? "Não foi possível consultar"
+              : "Aguardando carregamento"
+            : anexos?.acessorios || "Sem registro"}
         </p>
         {!!anexos?.fotos.length && (
           <div className="mt-2 flex gap-2">
@@ -85,6 +102,23 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
             ))}
           </div>
         )}
+        {erro && <p>Comprovante parcial. Anexos indisponíveis.</p>}
+        {extras.map((e) => (
+          <div key={e.id} className="border-t mt-3 pt-2">
+            <strong>Complemento de {dataHora(e.criado_em)}</strong>
+            <p>{e.acessorios}</p>
+            <div className="flex gap-2">
+              {e.fotos.map((src, i) => (
+                <img
+                  src={src}
+                  key={i}
+                  alt={"Foto complementar " + (i + 1)}
+                  className="w-1/4 object-contain"
+                />
+              ))}
+            </div>
+          </div>
+        ))}
         <div className="hidden print:block">
           <p className="mt-8">Assinatura do cliente: __________________________________</p>
           <p className="mt-8">Assinatura da oficina: __________________________________</p>
@@ -93,6 +127,75 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
           </p>
         </div>
       </article>
+      {ordem.status !== "Entregue" && (
+        <details className="print:hidden">
+          <summary className="font-semibold cursor-pointer py-2">
+            Complementar fotos ou acessórios
+          </summary>
+          <form
+            className="grid gap-3 rounded-xl border p-3"
+            onChange={() => renovar(crypto.randomUUID())}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const form = e.currentTarget;
+              const dados = new FormData(form);
+              const acessorios = String(dados.get("acessorios") || "").trim();
+              const arquivos = dados
+                .getAll("fotos")
+                .filter((a): a is File => a instanceof File && a.size > 0);
+              if (arquivos.length > 3 || (!acessorios && !arquivos.length)) {
+                avisar("Informe um acessório ou até três fotos.");
+                return;
+              }
+              bloquear(true);
+              avisar("");
+              try {
+                const fotos: string[] = [];
+                for (const a of arquivos) fotos.push(await fotoDeEntrada(a));
+                const r = await supabase
+                  .from("entrada_complementos")
+                  .insert({ id: pedido, ordem_id: ordem.id, acessorios, fotos });
+                if (r.error && r.error.code !== "23505")
+                  throw Error("Falha ao salvar. Confira a conexão e tente novamente.");
+                form.reset();
+                renovar(crypto.randomUUID());
+                setErro("");
+                setTentativa((v) => v + 1);
+                avisar("Complemento salvo.");
+              } catch (err) {
+                avisar(err instanceof Error ? err.message : "Confira os arquivos.");
+              } finally {
+                bloquear(false);
+              }
+            }}
+          >
+            <label>
+              Acessórios adicionais
+              <textarea
+                className="block w-full rounded border p-2"
+                name="acessorios"
+                disabled={ocupado}
+                maxLength={1500}
+              />
+            </label>
+            <label>
+              Fotos adicionais
+              <input
+                name="fotos"
+                type="file"
+                multiple
+                accept="image/jpeg,image/png,image/webp"
+                disabled={ocupado}
+                className="block w-full"
+              />
+            </label>
+            <button className="bg-primary rounded-xl text-primary-foreground" disabled={ocupado}>
+              Salvar complemento
+            </button>
+            <p role="status">{falha}</p>
+          </form>
+        </details>
+      )}
     </>
   );
 }

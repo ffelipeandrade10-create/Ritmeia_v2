@@ -6,6 +6,8 @@ import { AppShell } from "@/components/AppShell";
 import {
   criarCliente,
   criarEquipamento,
+  semSerie,
+  avisarDuplicata,
   useClientes,
   useEquipamentos,
   type Cliente,
@@ -57,6 +59,7 @@ function novoRascunho() {
     requisicaoId: crypto.randomUUID(),
     clienteRequisicaoId: crypto.randomUUID(),
     equipamentoRequisicaoId: crypto.randomUUID(),
+    ordemCriadaId: "" as string | undefined,
   };
 }
 function abrirRascunho(chave: string) {
@@ -123,7 +126,12 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   const equipamentos = useEquipamentos();
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
-  const { requisicaoId, clienteRequisicaoId, equipamentoRequisicaoId } = inicial;
+  const { requisicaoId } = inicial;
+  const [clienteRequisicaoId, setClienteRequisicaoId] = useState(inicial.clienteRequisicaoId);
+  const [equipamentoRequisicaoId, setEquipamentoRequisicaoId] = useState(
+    inicial.equipamentoRequisicaoId,
+  );
+  const [ordemCriadaId, setOrdemCriadaId] = useState(inicial.ordemCriadaId ?? "");
   const [clienteId, setClienteId] = useState(inicial.clienteId);
   const [equipamentoId, setEquipamentoId] = useState(inicial.equipamentoId);
   const [buscaCliente, setBuscaCliente] = useState(inicial.buscaCliente);
@@ -148,6 +156,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           requisicaoId,
           clienteRequisicaoId,
           equipamentoRequisicaoId,
+          ordemCriadaId,
         }),
       );
     } catch {
@@ -164,10 +173,15 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
     requisicaoId,
     clienteRequisicaoId,
     equipamentoRequisicaoId,
+    ordemCriadaId,
   ]);
 
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
+    if (k === "telefone") setClienteRequisicaoId(crypto.randomUUID());
+    if (["tipoMaquina", "marca", "modelo", "serie"].includes(k))
+      setEquipamentoRequisicaoId(crypto.randomUUID());
     setF((p) => ({ ...p, [k]: e.target.value }));
+  };
 
   const selecionado = clientes.find((cliente) => cliente.id === clienteId);
   const sugestoes = useMemo(() => {
@@ -197,6 +211,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   );
 
   function selecionarCliente(cliente: Cliente) {
+    setEquipamentoRequisicaoId(crypto.randomUUID());
     setClienteId(cliente.id);
     setErro("");
     setBuscaCliente(cliente.nome);
@@ -213,6 +228,8 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   }
 
   function trocarCliente(value: string) {
+    setClienteRequisicaoId(crypto.randomUUID());
+    setEquipamentoRequisicaoId(crypto.randomUUID());
     setBuscaCliente(value);
     setErro("");
     if (!clienteId && !equipamentoId) {
@@ -270,57 +287,86 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
     setSalvando(true);
     setErro("");
     try {
-      let clienteVinculadoId = clienteId;
-      if (!clienteVinculadoId) {
-        const cliente = await criarCliente(
-          {
+      let ordemId = ordemCriadaId;
+      if (!ordemId) {
+        let clienteVinculadoId = clienteId;
+        if (!clienteVinculadoId) {
+          const dados = {
             nome: f.cliente.trim(),
             telefone: f.telefone.trim() || undefined,
-          },
-          clienteRequisicaoId,
-        );
-        clienteVinculadoId = cliente.id;
-      }
+          };
+          if (!avisarDuplicata(dados.telefone)) return;
+          const cliente = await criarCliente(dados, clienteRequisicaoId);
+          if (cliente.nome !== dados.nome || (cliente.telefone ?? "") !== (dados.telefone ?? ""))
+            throw Error(
+              "Este cadastro já existe com dados diferentes. Escolha o cliente na lista.",
+            );
+          clienteVinculadoId = cliente.id;
+          setClienteId(cliente.id);
+          setClienteRequisicaoId(crypto.randomUUID());
+        }
 
-      let maquinaVinculadaId = equipamentoId;
-      if (!maquinaVinculadaId && salvarMaquina) {
-        const maquina = await criarEquipamento(
-          clienteVinculadoId,
+        let maquinaVinculadaId = equipamentoId;
+        if (!maquinaVinculadaId && salvarMaquina) {
+          const maquina = await criarEquipamento(
+            clienteVinculadoId,
+            {
+              tipo: f.tipoMaquina.trim(),
+              marca: f.marca.trim() || undefined,
+              modelo: f.modelo.trim() || undefined,
+              serie: semSerie.test(f.serie.trim()) ? undefined : f.serie.trim() || undefined,
+            },
+            equipamentoRequisicaoId,
+          );
+          maquinaVinculadaId = maquina.id;
+          setEquipamentoId(maquina.id);
+          setEquipamentoRequisicaoId(crypto.randomUUID());
+        }
+
+        const nova = await criarOrdem(
           {
-            tipo: f.tipoMaquina.trim(),
+            cliente: f.cliente.trim(),
+            clienteId: clienteVinculadoId,
+            equipamentoId: maquinaVinculadaId || undefined,
+            tipoMaquina: f.tipoMaquina.trim(),
+            problema: f.problema.trim(),
+            telefone: f.telefone.trim() || undefined,
             marca: f.marca.trim() || undefined,
             modelo: f.modelo.trim() || undefined,
-            serie: f.serie.trim() || undefined,
+            serie: semSerie.test(f.serie.trim()) ? undefined : f.serie.trim() || undefined,
+            observacoes: f.observacoes.trim() || undefined,
+            prazo: f.prazo ? new Date(f.prazo + "T12:00:00").toISOString() : undefined,
           },
-          equipamentoRequisicaoId,
+          requisicaoId,
         );
-        maquinaVinculadaId = maquina.id;
+        ordemId = nova.id;
+        setOrdemCriadaId(nova.id);
+        if (
+          nova.clienteId !== clienteVinculadoId ||
+          nova.equipamentoId !== (maquinaVinculadaId || undefined) ||
+          (nova.telefone ?? "") !== f.telefone.trim() ||
+          (nova.observacoes ?? "") !== f.observacoes.trim() ||
+          (nova.marca ?? "") !== f.marca.trim() ||
+          (nova.modelo ?? "") !== f.modelo.trim() ||
+          (nova.serie ?? "") !== (semSerie.test(f.serie.trim()) ? "" : f.serie.trim()) ||
+          (nova.prazo ? Date.parse(nova.prazo) : 0) !==
+            (f.prazo ? new Date(f.prazo + "T12:00:00").getTime() : 0) ||
+          nova.cliente !== f.cliente.trim() ||
+          nova.tipoMaquina !== f.tipoMaquina.trim() ||
+          nova.problema !== f.problema.trim()
+        )
+          throw new Error(
+            `Esta entrada já tinha sido salva como ${nova.numero}. Abra a ordem para corrigir os dados.`,
+          );
       }
-
-      const nova = await criarOrdem(
-        {
-          cliente: f.cliente.trim(),
-          clienteId: clienteVinculadoId,
-          equipamentoId: maquinaVinculadaId || undefined,
-          tipoMaquina: f.tipoMaquina.trim(),
-          problema: f.problema.trim(),
-          telefone: f.telefone.trim() || undefined,
-          marca: f.marca.trim() || undefined,
-          modelo: f.modelo.trim() || undefined,
-          serie: f.serie.trim() || undefined,
-          observacoes: f.observacoes.trim() || undefined,
-          prazo: f.prazo ? new Date(f.prazo + "T12:00:00").toISOString() : undefined,
-        },
-        requisicaoId,
-      );
-      await salvarEntrada(nova.id, { acessorios: f.acessorios.trim(), fotos });
+      await salvarEntrada(ordemId, { acessorios: f.acessorios.trim(), fotos });
       concluido.current = true;
       try {
         sessionStorage.removeItem(chave);
       } catch {
         /* storage unavailable */
       }
-      navigate({ to: "/ordem/$id", params: { id: nova.id } });
+      navigate({ to: "/ordem/$id", params: { id: ordemId } });
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Falha ao salvar a ordem.");
     } finally {
@@ -351,254 +397,259 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
         Preencha os campos com <strong>*</strong>. Fotos e acessórios são opcionais e só podem ser
         incluídos na entrada.
       </p>
-      <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-3">
-          <h2 className="text-lg font-extrabold tracking-tight">1. Quem trouxe a máquina?</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Busque por nome, telefone ou documento. Para um cliente novo, digite o nome.
-          </p>{" "}
-        </div>
+      <fieldset className="min-w-0 space-y-5" disabled={!!ordemCriadaId || salvando}>
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+          <div className="mb-3">
+            <h2 className="text-lg font-extrabold tracking-tight">1. Quem trouxe a máquina?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Busque por nome, telefone ou documento. Para um cliente novo, digite o nome.
+            </p>{" "}
+          </div>
 
-        <div className="relative">
-          <label className={rotulo} htmlFor="busca-cliente">
-            Nome do cliente *
-          </label>
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-10 left-4 h-5 w-5 text-muted-foreground"
-          />
-          <input
-            id="busca-cliente"
-            required
-            className={campo + " pl-11"}
-            autoComplete="off"
-            value={buscaCliente}
-            onChange={(e) => trocarCliente(e.target.value)}
-            placeholder="Ex.: João Pereira"
-          />
-          {sugestoes.length ? (
-            <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
-              {sugestoes.map((cliente) => (
-                <button
-                  key={cliente.id}
-                  type="button"
-                  onClick={() => selecionarCliente(cliente)}
-                  className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-secondary"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-bold">{cliente.nome}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {cliente.telefone || cliente.documento || "Sem contato"}
+          <div className="relative">
+            <label className={rotulo} htmlFor="busca-cliente">
+              Nome do cliente *
+            </label>
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-10 left-4 h-5 w-5 text-muted-foreground"
+            />
+            <input
+              id="busca-cliente"
+              required
+              className={campo + " pl-11"}
+              autoComplete="off"
+              value={buscaCliente}
+              onChange={(e) => trocarCliente(e.target.value)}
+              placeholder="Ex.: João Pereira"
+            />
+            {sugestoes.length ? (
+              <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
+                {sugestoes.map((cliente) => (
+                  <button
+                    key={cliente.id}
+                    type="button"
+                    onClick={() => selecionarCliente(cliente)}
+                    className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-border px-4 py-3 text-left last:border-b-0 hover:bg-secondary"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-bold">{cliente.nome}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {cliente.telefone || cliente.documento || "Sem contato"}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-xs font-bold text-accent">Usar</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-
-        {!clienteId && /^[+()0-9 ./-]+$/.test(buscaCliente.trim()) && (
-          <p className="mt-2 text-sm font-semibold">
-            Escolha o cliente na lista. Para cadastrar alguém novo, digite o nome no lugar do
-            número.
-          </p>
-        )}
-        {selecionado ? (
-          <div className="mt-3 flex items-center gap-3 rounded-xl bg-success/10 p-3 text-sm">
-            <Check className="h-5 w-5 shrink-0 text-success" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">{selecionado.nome}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                Cadastro salvo · {selecionado.telefone || "sem telefone"}
-              </p>
-            </div>
-            <Link
-              to="/cliente/$id"
-              params={{ id: selecionado.id }}
-              className="shrink-0 text-xs font-bold text-accent"
-            >
-              Ver cadastro
-            </Link>
-          </div>
-        ) : buscaCliente.trim() && !/^[+()0-9 ./-]+$/.test(buscaCliente.trim()) ? (
-          <div className="mt-3 rounded-xl bg-secondary/60 p-3 text-sm">
-            <p className="flex items-center gap-2 font-bold">
-              <UserPlus className="h-4 w-4" /> Novo cliente
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              “{buscaCliente.trim()}” será salvo no cadastro ao criar a OS.
-            </p>
-            <label className="mt-3 block">
-              <span className={rotulo}>Telefone</span>
-              <input
-                className={campo}
-                inputMode="tel"
-                value={f.telefone}
-                onChange={set("telefone")}
-                placeholder="Opcional, mas ajuda a localizar depois"
-              />
-            </label>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-3">
-          <h2 className="text-lg font-extrabold tracking-tight">2. Qual é a máquina?</h2>{" "}
-        </div>
-
-        {clienteId && maquinas.length ? (
-          <div className="mb-4">
-            <label className={rotulo} htmlFor="maquina-cadastrada">
-              Máquina já cadastrada
-            </label>
-            <select
-              id="maquina-cadastrada"
-              className={campo}
-              value={equipamentoId}
-              onChange={(e) => selecionarMaquina(e.target.value)}
-            >
-              <option value="">Cadastrar outra máquina nesta OS</option>
-              {maquinas.map((maquina) => (
-                <option key={maquina.id} value={maquina.id}>
-                  {maquina.apelido ? maquina.apelido + " · " : ""}
-                  {maquina.tipo}
-                  {maquina.marca ? " · " + maquina.marca : ""}
-                  {maquina.modelo ? " " + maquina.modelo : ""}
-                  {maquina.serie ? " · Série " + maquina.serie : ""}
-                </option>
-              ))}
-            </select>
-            {equipamentoId ? (
-              <p className="mt-2 text-xs text-success">
-                Dados preenchidos a partir da máquina salva no cadastro.
-              </p>
+                    <span className="text-xs font-bold text-accent">Usar</span>
+                  </button>
+                ))}
+              </div>
             ) : null}
           </div>
-        ) : null}
 
-        <div>
-          <div>
-            <label className={rotulo} htmlFor="tipo-maquina">
-              Tipo de máquina *
-            </label>
-            <select
-              id="tipo-maquina"
-              required
-              className={campo}
-              value={f.tipoMaquina}
-              onChange={set("tipoMaquina")}
-            >
-              <option value="">Selecione</option>
-              {f.tipoMaquina && !tipos.includes(f.tipoMaquina) && (
-                <option value={f.tipoMaquina}>{f.tipoMaquina}</option>
-              )}
-              {tipos.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-          <details
-            className="mt-2"
-            open={Boolean(inicial.f.marca || inicial.f.modelo || inicial.f.serie || equipamentoId)}
-          >
-            <summary className="text-sm text-accent py-3 font-bold cursor-pointer">
-              Marca, modelo e número de série
-            </summary>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className={rotulo} htmlFor="marca">
-                  Marca
-                </label>
-                <input className={campo} id="marca" value={f.marca} onChange={set("marca")} />
+          {!clienteId && /^[+()0-9 ./-]+$/.test(buscaCliente.trim()) && (
+            <p className="mt-2 text-sm font-semibold">
+              Escolha o cliente na lista. Para cadastrar alguém novo, digite o nome no lugar do
+              número.
+            </p>
+          )}
+          {selecionado ? (
+            <div className="mt-3 flex items-center gap-3 rounded-xl bg-success/10 p-3 text-sm">
+              <Check className="h-5 w-5 shrink-0 text-success" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold">{selecionado.nome}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  Cadastro salvo · {selecionado.telefone || "sem telefone"}
+                </p>
               </div>
-              <div>
-                <label className={rotulo} htmlFor="modelo">
-                  Modelo
-                </label>
-                <input className={campo} id="modelo" value={f.modelo} onChange={set("modelo")} />
-              </div>
-              <div>
-                <label className={rotulo} htmlFor="serie">
-                  Número de série
-                </label>
-                <input className={campo} id="serie" value={f.serie} onChange={set("serie")} />
-              </div>
+              <Link
+                to="/cliente/$id"
+                params={{ id: selecionado.id }}
+                className="shrink-0 text-xs font-bold text-accent"
+              >
+                Ver cadastro
+              </Link>
             </div>
-          </details>
-        </div>
-        {!equipamentoId ? (
-          <label className="mt-2 flex cursor-pointer items-start gap-3 py-2">
-            <input
-              type="checkbox"
-              checked={salvarMaquina}
-              onChange={(e) => setSalvarMaquina(e.target.checked)}
-              className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
-            />
-            <span>
-              <span className="block text-sm font-bold">Salvar máquina no cadastro do cliente</span>
-            </span>
-          </label>
-        ) : null}
-      </section>
-
-      <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-3">
-          <h2 className="text-lg font-extrabold tracking-tight">3. O que aconteceu?</h2>{" "}
-        </div>
-        <div className="space-y-4">
-          <div>
-            <label className={rotulo} htmlFor="problema">
-              Problema relatado *
-            </label>
-            <textarea
-              id="problema"
-              required
-              className={campo}
-              rows={3}
-              value={f.problema}
-              onChange={set("problema")}
-              placeholder="O que o cliente relatou"
-            />
-          </div>
-          <details open={Boolean(inicial.f.prazo || inicial.f.observacoes)}>
-            <summary className="text-accent font-bold cursor-pointer text-sm py-3">
-              Prazo e observações
-            </summary>
-            <div className="mb-3">
-              <label className={rotulo} htmlFor="prazo">
-                Prazo de conclusão
+          ) : buscaCliente.trim() && !/^[+()0-9 ./-]+$/.test(buscaCliente.trim()) ? (
+            <div className="mt-3 rounded-xl bg-secondary/60 p-3 text-sm">
+              <p className="flex items-center gap-2 font-bold">
+                <UserPlus className="h-4 w-4" /> Novo cliente
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                “{buscaCliente.trim()}” será salvo no cadastro ao criar a OS.
+              </p>
+              <label className="mt-3 block">
+                <span className={rotulo}>Telefone</span>
+                <input
+                  className={campo}
+                  inputMode="tel"
+                  value={f.telefone}
+                  onChange={set("telefone")}
+                  placeholder="Opcional, mas ajuda a localizar depois"
+                />
               </label>
-              <input
-                className={campo}
-                type="date"
-                id="prazo"
-                value={f.prazo}
-                onChange={set("prazo")}
-              />
             </div>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+          <div className="mb-3">
+            <h2 className="text-lg font-extrabold tracking-tight">2. Qual é a máquina?</h2>{" "}
+          </div>
+
+          {clienteId && maquinas.length ? (
+            <div className="mb-4">
+              <label className={rotulo} htmlFor="maquina-cadastrada">
+                Máquina já cadastrada
+              </label>
+              <select
+                id="maquina-cadastrada"
+                className={campo}
+                value={equipamentoId}
+                onChange={(e) => selecionarMaquina(e.target.value)}
+              >
+                <option value="">Cadastrar outra máquina nesta OS</option>
+                {maquinas.map((maquina) => (
+                  <option key={maquina.id} value={maquina.id}>
+                    {maquina.apelido ? maquina.apelido + " · " : ""}
+                    {maquina.tipo}
+                    {maquina.marca ? " · " + maquina.marca : ""}
+                    {maquina.modelo ? " " + maquina.modelo : ""}
+                    {maquina.serie ? " · Série " + maquina.serie : ""}
+                  </option>
+                ))}
+              </select>
+              {equipamentoId ? (
+                <p className="mt-2 text-xs text-success">
+                  Dados preenchidos a partir da máquina salva no cadastro.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div>
             <div>
-              <label className={rotulo} htmlFor="observacoes">
-                Observações
+              <label className={rotulo} htmlFor="tipo-maquina">
+                Tipo de máquina *
+              </label>
+              <select
+                id="tipo-maquina"
+                required
+                className={campo}
+                value={f.tipoMaquina}
+                onChange={set("tipoMaquina")}
+              >
+                <option value="">Selecione</option>
+                {f.tipoMaquina && !tipos.includes(f.tipoMaquina) && (
+                  <option value={f.tipoMaquina}>{f.tipoMaquina}</option>
+                )}
+                {tipos.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <details
+              className="mt-2"
+              open={Boolean(
+                inicial.f.marca || inicial.f.modelo || inicial.f.serie || equipamentoId,
+              )}
+            >
+              <summary className="text-sm text-accent py-3 font-bold cursor-pointer">
+                Marca, modelo e número de série
+              </summary>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={rotulo} htmlFor="marca">
+                    Marca
+                  </label>
+                  <input className={campo} id="marca" value={f.marca} onChange={set("marca")} />
+                </div>
+                <div>
+                  <label className={rotulo} htmlFor="modelo">
+                    Modelo
+                  </label>
+                  <input className={campo} id="modelo" value={f.modelo} onChange={set("modelo")} />
+                </div>
+                <div>
+                  <label className={rotulo} htmlFor="serie">
+                    Número de série
+                  </label>
+                  <input className={campo} id="serie" value={f.serie} onChange={set("serie")} />
+                </div>
+              </div>
+            </details>
+          </div>
+          {!equipamentoId ? (
+            <label className="mt-2 flex cursor-pointer items-start gap-3 py-2">
+              <input
+                type="checkbox"
+                checked={salvarMaquina}
+                onChange={(e) => setSalvarMaquina(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
+              />
+              <span>
+                <span className="block text-sm font-bold">
+                  Salvar máquina no cadastro do cliente
+                </span>
+              </span>
+            </label>
+          ) : null}
+        </section>
+
+        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+          <div className="mb-3">
+            <h2 className="text-lg font-extrabold tracking-tight">3. O que aconteceu?</h2>{" "}
+          </div>
+          <div className="space-y-4">
+            <div>
+              <label className={rotulo} htmlFor="problema">
+                Problema relatado *
               </label>
               <textarea
+                id="problema"
+                required
                 className={campo}
-                rows={2}
-                id="observacoes"
-                value={f.observacoes}
-                onChange={set("observacoes")}
+                rows={3}
+                value={f.problema}
+                onChange={set("problema")}
+                placeholder="O que o cliente relatou"
               />
             </div>
-          </details>
-        </div>
-      </section>
-
+            <details open={Boolean(inicial.f.prazo || inicial.f.observacoes)}>
+              <summary className="text-accent font-bold cursor-pointer text-sm py-3">
+                Prazo e observações
+              </summary>
+              <div className="mb-3">
+                <label className={rotulo} htmlFor="prazo">
+                  Prazo de conclusão
+                </label>
+                <input
+                  className={campo}
+                  type="date"
+                  id="prazo"
+                  value={f.prazo}
+                  onChange={set("prazo")}
+                />
+              </div>
+              <div>
+                <label className={rotulo} htmlFor="observacoes">
+                  Observações
+                </label>
+                <textarea
+                  className={campo}
+                  rows={2}
+                  id="observacoes"
+                  value={f.observacoes}
+                  onChange={set("observacoes")}
+                />
+              </div>
+            </details>
+          </div>
+        </section>
+      </fieldset>
       <details
         className="space-y-3 rounded-2xl border bg-card px-4 py-1"
-        open={Boolean(inicial.f.acessorios || inicial.fotos.length)}
+        open={Boolean(inicial.f.acessorios || inicial.fotos.length || ordemCriadaId)}
       >
         <summary className="py-3 cursor-pointer font-bold">Fotos e acessórios</summary>
         <label className={rotulo}>
@@ -661,6 +712,22 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
             ? "Preparando fotos…"
             : "O rascunho fica nesta aba até salvar a entrada ou sair da conta.")}
       </p>
+      {ordemCriadaId ? (
+        <div className="rounded-xl bg-warning/20 p-4 text-sm">
+          <p>
+            A ordem já foi criada. Este botão agora salva só as fotos e os acessórios. Outras
+            correções devem ser feitas na própria ordem. Para começar outra entrada, toque em
+            Descartar rascunho.
+          </p>
+          <Link
+            to="/ordem/$id"
+            params={{ id: ordemCriadaId }}
+            className="inline-flex min-h-11 items-center font-bold underline"
+          >
+            Abrir a ordem criada
+          </Link>
+        </div>
+      ) : null}
       {erro ? (
         <p role="alert" className="text-sm font-semibold text-destructive">
           {erro}
@@ -672,7 +739,11 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
         disabled={salvando || preparando}
         className="min-h-14 w-full rounded-2xl bg-accent px-4 py-4 text-base font-extrabold text-accent-foreground shadow-sm disabled:opacity-50 active:opacity-90"
       >
-        {salvando ? "Salvando entrada…" : "Salvar entrada"}
+        {salvando
+          ? "Salvando entrada…"
+          : ordemCriadaId
+            ? "Salvar fotos e acessórios"
+            : "Salvar entrada"}
       </button>
       <p className="pb-4 text-center text-xs text-muted-foreground">
         O número da OS, a data e a hora são gerados automaticamente.

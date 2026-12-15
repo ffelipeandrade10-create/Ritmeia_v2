@@ -1,4 +1,3 @@
-import { AssistenteLocal } from "@/components/AssistenteLocal";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   Plus,
@@ -39,9 +38,6 @@ function Painel() {
   const ordens = useOrdens();
 
   const emManutencao = ordens.filter((o) => o.status === "Em manutenção");
-  const diagnostico = ordens.filter(
-    (o) => o.status === "Recebida" || o.status === "Em diagnóstico",
-  );
   const prontas = ordens.filter((o) => o.status === "Pronta");
   const atrasadas = ordens.filter(atrasada);
 
@@ -64,6 +60,13 @@ function Painel() {
       n: paraHoje.length,
       icon: CalendarDays,
       etapa: "Para hoje",
+      cor: "bg-secondary",
+    },
+    {
+      label: "Aguardando aprovação",
+      n: ordens.filter((o) => o.status === "Aguardando aprovação").length,
+      icon: ClipboardList,
+      etapa: "Aguardando aprovação",
       cor: "bg-secondary",
     },
     {
@@ -149,21 +152,12 @@ function Painel() {
             </li>
           </ol>
         </details>
-        <AssistenteLocal
-          totais={{
-            atrasos: atrasadas.length,
-            retirada: prontas.length,
-            diagnostico: diagnostico.length,
-            manutencao: emManutencao.length,
-            pecas: ordens.filter((o) => o.status === "Aguardando peças").length,
-          }}
-        />
       </section>
 
       {ordens.length > 0 && (
         <>
           <h2 className="mb-3 font-bold text-lg">Hoje na oficina</h2>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo da oficina">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Resumo da oficina">
             {cards.map((c) => (
               <Link
                 key={c.etapa}

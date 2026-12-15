@@ -5,6 +5,10 @@ import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   criarEquipamento,
+  avisarDuplicata,
+  mesmoTelefone,
+  useClientes,
+  loadClientes,
   dadosFiscaisCompletos,
   editarCliente,
   editarEquipamento,
@@ -15,7 +19,8 @@ import {
   type Equipamento,
   type EquipamentoInput,
 } from "@/lib/clientes-store";
-import { dataHora, useOrdens } from "@/lib/oficina-store";
+import { supabase } from "@/integrations/supabase/client";
+import { loadOrdens, dataHora, useOrdens } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/cliente/$id")({
   head: () => ({
@@ -32,6 +37,8 @@ const bloco =
 function ClienteDetalhe() {
   const { id } = Route.useParams();
   const cliente = useCliente(id);
+  const todos = useClientes();
+  const [info, informar] = useState("");
   const equipamentos = useEquipamentos().filter((item) => item.clienteId === id);
   const ordens = useOrdens().filter((ordem) => ordem.clienteId === id);
   const [editando, setEditando] = useState(false);
@@ -108,6 +115,7 @@ function ClienteDetalhe() {
               cliente={cliente}
               ocupado={ocupado}
               onSalvar={async (dados) => {
+                if (!avisarDuplicata(dados.telefone, cliente.id)) return;
                 if (await executar(() => editarCliente(cliente.id, dados))) setEditando(false);
               }}
             />
@@ -144,6 +152,76 @@ function ClienteDetalhe() {
               ? "Dados fiscais básicos preenchidos. A integração de NFS-e poderá reutilizá-los."
               : "Preparação fiscal incompleta. Documento e cidade/UF podem ser completados quando necessários para NFS-e."}
           </div>
+          {info && (
+            <p role="status" className="py-3">
+              {info}
+            </p>
+          )}
+          {ordens.some(
+            (o) =>
+              o.status !== "Entregue" &&
+              (o.cliente !== cliente.nome || o.telefone !== cliente.telefone),
+          ) && (
+            <button
+              disabled={ocupado}
+              className="underline text-accent font-bold"
+              onClick={() =>
+                void executar(async () => {
+                  if (
+                    !window.confirm(
+                      "Aplicar nome e telefone deste cadastro a todas as ordens não entregues?",
+                    )
+                  )
+                    return;
+                  const r = await supabase.rpc("ritmeia_atualizar_contato", { p_cliente: id });
+                  if (r.error) throw Error("Não foi possível atualizar as ordens.");
+                  await loadOrdens();
+                  informar("Ordens atualizadas: " + r.data);
+                })
+              }
+            >
+              Atualizar nome e telefone nas ordens abertas
+            </button>
+          )}
+          {todos
+            .filter((c) => c.id !== id && mesmoTelefone(c.telefone, cliente.telefone))
+            .map((c) => (
+              <div key={c.id} className="mt-3 rounded-xl bg-secondary p-3">
+                <p>Mesmo telefone em {c.nome}. Confirme se é a mesma pessoa.</p>
+                <button
+                  disabled={ocupado}
+                  className="underline font-semibold"
+                  onClick={() =>
+                    void executar(async () => {
+                      if (
+                        !window.confirm(
+                          "Manter " +
+                            cliente.nome +
+                            " e arquivar " +
+                            c.nome +
+                            "? As máquinas e ordens serão transferidas. Confira os nomes, pois a união não pode ser desfeita na tela.",
+                        )
+                      )
+                        return;
+                      const r = await supabase.rpc("ritmeia_unir", {
+                        p_origem: c.id,
+                        p_destino: id,
+                      });
+                      if (r.error)
+                        throw Error(
+                          r.error.code === "P0001"
+                            ? r.error.message
+                            : "Revise os dois cadastros antes de tentar de novo.",
+                        );
+                      await Promise.all([loadOrdens(), loadClientes()]);
+                      informar("Cadastros unidos.");
+                    })
+                  }
+                >
+                  Unir e manter esta ficha
+                </button>
+              </div>
+            ))}
           {erro ? (
             <p role="alert" className="mt-3 text-sm font-semibold text-destructive">
               {erro}
@@ -344,45 +422,63 @@ function EquipamentoForm({
 
   return (
     <div className="mt-4 grid gap-3 rounded-xl bg-secondary/45 p-3 sm:grid-cols-2">
-      <input
-        required
-        aria-label="Tipo da máquina"
-        placeholder="Tipo da máquina *"
-        className={campo}
-        value={form.tipo}
-        onChange={(e) => setForm((p) => ({ ...p, tipo: e.target.value }))}
-      />
-      <input
-        aria-label="Apelido da máquina"
-        placeholder="Apelido (opcional)"
-        className={campo}
-        value={form.apelido}
-        onChange={(e) => setForm((p) => ({ ...p, apelido: e.target.value }))}
-      />
-      <input
-        placeholder="Marca"
-        className={campo}
-        value={form.marca}
-        onChange={(e) => setForm((p) => ({ ...p, marca: e.target.value }))}
-      />
-      <input
-        placeholder="Modelo"
-        className={campo}
-        value={form.modelo}
-        onChange={(e) => setForm((p) => ({ ...p, modelo: e.target.value }))}
-      />
-      <input
-        placeholder="Número de série"
-        className={campo}
-        value={form.serie}
-        onChange={(e) => setForm((p) => ({ ...p, serie: e.target.value }))}
-      />
-      <input
-        placeholder="Observações da máquina"
-        className={campo}
-        value={form.observacoes}
-        onChange={(e) => setForm((p) => ({ ...p, observacoes: e.target.value }))}
-      />
+      <label className="block text-sm font-semibold">
+        Tipo da máquina *
+        <input
+          required
+          aria-label="Tipo da máquina"
+          placeholder="Tipo da máquina *"
+          className={campo}
+          value={form.tipo}
+          onChange={(e) => setForm((p) => ({ ...p, tipo: e.target.value }))}
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Apelido (opcional)
+        <input
+          aria-label="Apelido da máquina"
+          placeholder="Apelido (opcional)"
+          className={campo}
+          value={form.apelido}
+          onChange={(e) => setForm((p) => ({ ...p, apelido: e.target.value }))}
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Marca
+        <input
+          placeholder="Marca"
+          className={campo}
+          value={form.marca}
+          onChange={(e) => setForm((p) => ({ ...p, marca: e.target.value }))}
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Modelo
+        <input
+          placeholder="Modelo"
+          className={campo}
+          value={form.modelo}
+          onChange={(e) => setForm((p) => ({ ...p, modelo: e.target.value }))}
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Número de série
+        <input
+          placeholder="Número de série"
+          className={campo}
+          value={form.serie}
+          onChange={(e) => setForm((p) => ({ ...p, serie: e.target.value }))}
+        />
+      </label>
+      <label className="block text-sm font-semibold">
+        Observações da máquina
+        <input
+          placeholder="Observações da máquina"
+          className={campo}
+          value={form.observacoes}
+          onChange={(e) => setForm((p) => ({ ...p, observacoes: e.target.value }))}
+        />
+      </label>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <button
           type="button"
@@ -452,8 +548,9 @@ function EquipamentoCard({
           ocupado={ocupado}
           onCancelar={() => setEditando(false)}
           onSalvar={async (dados) => {
-            await onSalvar(dados);
-            setEditando(false);
+            // Se falhar, o formulário continua aberto com o que foi digitado.
+            if (await onSalvar(dados)) setEditando(false);
+            else window.alert("Não foi possível salvar a máquina. Confira e tente de novo.");
           }}
         />
       ) : null}

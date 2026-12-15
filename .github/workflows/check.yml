@@ -23,7 +23,7 @@ jobs:
       - name: TypeScript strict typecheck
         run: bunx tsc --noEmit
       - name: Unit regressions - pagination, login isolation and payment retry
-        run: bun test tests/store.test.ts tests/clientes-store.test.ts tests/nfse-config.test.ts tests/nfse-transport.test.ts tests/nfse-xml.test.ts
+        run: bun test tests/dinheiro.test.ts tests/store.test.ts tests/clientes-store.test.ts tests/nfse-config.test.ts tests/nfse-transport.test.ts tests/nfse-xml.test.ts
       - name: ESLint completo dos arquivos alterados
         run: |
           bunx eslint src/routes/financeiro.tsx 'src/routes/ordem.$id.tsx' src/lib/oficina-store.ts
@@ -163,9 +163,12 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211173000_entrada_comprovante.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211174000_estoque_custos.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261214220000_equipe.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261215043734_oficina_fluxo.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
       - name: Verify inventory ledger and owner isolation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/estoque.sql
+      - name: Verify inventory reversal, customer records and technician queue
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/fluxo.sql
       - name: Verify team access, history and revocation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/equipe.sql
       - name: Verify private intake receipts

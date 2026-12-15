@@ -15,7 +15,7 @@ export const Route = createFileRoute("/equipe")({
 type DB = Database["public"];
 type Membro = DB["Tables"]["equipe_membros"]["Row"];
 type Convite = DB["Tables"]["equipe_convites"]["Row"];
-type Fila = DB["Functions"]["ritmeia_fila"]["Returns"];
+type Fila = DB["Functions"]["ritmeia_fila_tecnica"]["Returns"];
 const bloco = "space-y-3 rounded-2xl border bg-card p-4 break-words";
 const campo = "mt-1 block w-full rounded-xl border bg-background p-3";
 const botao =
@@ -32,6 +32,16 @@ const estados = [
 
 function Equipe() {
   const eu = usuarioDaOficina();
+  const [recebido] = useState(() => {
+    try {
+      return sessionStorage.getItem("ritmeia-convite") || "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    if (recebido) document.getElementById("aceitar")?.scrollIntoView();
+  }, [recebido]);
   const [versao, reler] = useState(0);
   const [membros, setMembros] = useState<Membro[]>([]);
   const [convites, setConvites] = useState<Convite[]>([]);
@@ -63,7 +73,10 @@ function Equipe() {
         setMembros(ms.data);
         setConvites(cs.data.filter((c) => Date.parse(c.expira) > Date.now()));
         if (!ms.data.some((m) => m.dono === selecao && m.membro === eu)) return;
-        const res = await supabase.rpc("ritmeia_fila", { p_dono: selecao, p_inicio: inicio });
+        const res = await supabase.rpc("ritmeia_fila_tecnica", {
+          p_dono: selecao,
+          p_inicio: inicio,
+        });
         if (res.error) throw Error();
         if (ativo) setFila(res.data);
       } catch {
@@ -113,8 +126,8 @@ function Equipe() {
         <h3 className="font-bold">Convidar para a equipe</h3>
         <p className="text-sm">
           A consulta mostra número, tipo de máquina, prazo e andamento das ordens abertas. O técnico
-          também pode mudar o andamento. Só você registra a entrega e acessa clientes e valores da
-          sua oficina.
+          também vê o relato técnico e pode mudar o andamento. Só você registra a entrega e acessa
+          clientes e valores da sua oficina.
         </p>
         <form
           className="space-y-3"
@@ -155,6 +168,22 @@ function Equipe() {
               Compartilhe em privado. O código aparece uma vez e vale por 30 minutos ou até o
               primeiro uso.
             </p>
+            <button
+              type="button"
+              className={botao + " mr-2"}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    window.location.origin + "/login#convite=" + codigo,
+                  );
+                  setAviso("Link copiado. Compartilhe apenas com a pessoa convidada.");
+                } catch {
+                  setAviso("Copie o código abaixo manualmente.");
+                }
+              }}
+            >
+              Copiar link de convite
+            </button>
             <code className="block select-all break-all py-2">{codigo}</code>
             <button
               type="button"
@@ -257,6 +286,7 @@ function Equipe() {
                       {o.status} ·{" "}
                       {o.prazo ? new Date(o.prazo).toLocaleDateString("pt-BR") : "Sem prazo"}
                     </p>
+                    {o.problema && <p className="my-2">Problema relatado · {o.problema}</p>}
                     {oficina.funcao === "tecnico" && (
                       <form
                         key={o.revisao}
@@ -324,13 +354,25 @@ function Equipe() {
             const r = await supabase.rpc("ritmeia_aceitar_convite", { p_codigo: valor });
             if (r.error) throw Error();
             form.reset();
+            try {
+              sessionStorage.removeItem("ritmeia-convite");
+            } catch {
+              /* optional */
+            }
             return "Você entrou na equipe.";
           }, "Confira a conexão e o convite. O código deve ser válido e de uma oficina da qual você ainda não participa.");
         }}
       >
         <label className="block">
           Código recebido
-          <input className={campo} required name="codigo" autoComplete="off" maxLength={48} />
+          <input
+            className={campo}
+            required
+            name="codigo"
+            defaultValue={recebido}
+            autoComplete="off"
+            maxLength={48}
+          />
         </label>
         <button disabled={ocupado} className={botao}>
           Aceitar convite

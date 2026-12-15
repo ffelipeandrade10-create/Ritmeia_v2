@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useCliente } from "@/lib/clientes-store";
+import { lerReais } from "@/lib/dinheiro";
+import { linkWhatsApp } from "@/lib/whatsapp";
 import { loadOrdens, moeda, saldo, type Ordem } from "@/lib/oficina-store";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -7,8 +10,11 @@ type Cobranca = Database["public"]["Tables"]["cobrancas"]["Row"];
 type Forma = "Pix" | "Dinheiro" | "Cartão";
 const campo = "w-full rounded-xl border border-input bg-background px-3 py-3 text-base";
 
-export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
+export function CobrancaAssistida({ ordem, children }: { ordem: Ordem; children: ReactNode }) {
+  const cliente = useCliente(ordem.clienteId ?? "");
   const [cobrancas, setCobrancas] = useState<Cobranca[]>([]);
+  const [solicitarDepois, alternar] = useState(false);
+  const [falhaConsulta, falhou] = useState(false);
   const [valor, setValor] = useState("");
   const [forma, setForma] = useState<Forma>("Pix");
   const [ocupado, setOcupado] = useState(false);
@@ -30,8 +36,13 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
       .then(({ data, error }) => {
         if (!ativo) return;
         setCarregandoCobrancas(false);
+        falhou(!!error);
         if (error) setErro("Não foi possível consultar as cobranças. Tente novamente.");
-        else setCobrancas(data ?? []);
+        else {
+          setErro("");
+          setCobrancas(data ?? []);
+          if (data?.some((c) => ["aguardando", "informado"].includes(c.status))) alternar(false);
+        }
       });
     return () => {
       ativo = false;
@@ -59,7 +70,7 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
 
   function solicitar() {
     void executar(async () => {
-      const v = Number(valor.replace(",", "."));
+      const v = lerReais(valor);
       const retomada = tentativa.current?.valor === v && tentativa.current.forma === forma;
       if (
         !Number.isFinite(v) ||
@@ -141,45 +152,68 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
   }
 
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-      <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-        Recebimentos
-      </p>
-      <h2 className="mt-1 font-extrabold tracking-tight">Cobranças assistidas</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Sem conta bancária, chave Pix ou conexão com banco. A Ritmeia organiza os pedidos; apenas a
-        confirmação manual altera o valor recebido.
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <input
-          aria-label="Valor da cobrança"
-          className={campo}
-          inputMode="decimal"
-          placeholder="Valor R$"
-          value={valor}
-          onChange={(e) => setValor(e.target.value)}
-        />
-        <select
-          aria-label="Forma da cobrança"
-          className={campo}
-          value={forma}
-          onChange={(e) => setForma(e.target.value as Forma)}
-        >
-          <option>Pix</option>
-          <option>Dinheiro</option>
-          <option>Cartão</option>
-        </select>
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Saldo disponível para novas cobranças: {moeda(disponivel)}
-      </p>
-      <button
-        disabled={ocupado || carregandoCobrancas || (disponivel <= 0 && !tentativa.current)}
-        onClick={solicitar}
-        className="mt-3 w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50"
-      >
-        {ocupado ? "Aguarde..." : "Preparar cobrança"}
-      </button>
+    <div className="mt-3">
+      {!carregandoCobrancas &&
+        !falhaConsulta &&
+        (pendentes.length ? (
+          <p className="rounded-xl p-3 bg-warning/20">
+            Já existe um pedido em aberto. Confira e confirme o recebimento abaixo ou cancele o
+            pedido antes de lançar outro.
+          </p>
+        ) : (
+          <>
+            {!solicitarDepois && children}
+            <button
+              disabled={ocupado}
+              className="mt-3 font-semibold underline"
+              onClick={() => alternar(!solicitarDepois)}
+            >
+              {solicitarDepois ? "Voltar ao pagamento direto" : "Pedir pagamento pelo WhatsApp"}
+            </button>
+          </>
+        ))}
+      {solicitarDepois && !pendentes.length && !falhaConsulta && (
+        <>
+          <p className="text-sm">Prepare o pedido e abra o WhatsApp. Só confirme quando receber.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <input
+              aria-label="Valor da cobrança"
+              className={campo}
+              inputMode="decimal"
+              placeholder="Valor R$"
+              value={valor}
+              onChange={(e) => setValor(e.target.value)}
+            />
+            <select
+              aria-label="Forma da cobrança"
+              className={campo}
+              value={forma}
+              onChange={(e) => setForma(e.target.value as Forma)}
+            >
+              <option>Pix</option>
+              <option>Dinheiro</option>
+              <option>Cartão</option>
+            </select>
+          </div>
+          {valor.trim() ? (
+            <p role="status" className="mt-2 text-sm font-semibold">
+              {Number.isFinite(lerReais(valor))
+                ? `Valor entendido: ${moeda(lerReais(valor))}`
+                : "Valor não reconhecido."}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-muted-foreground">
+            Saldo disponível para novas cobranças: {moeda(disponivel)}
+          </p>
+          <button
+            disabled={ocupado || carregandoCobrancas || (disponivel <= 0 && !tentativa.current)}
+            onClick={solicitar}
+            className="mt-3 w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground disabled:opacity-50"
+          >
+            {ocupado ? "Aguarde..." : "Preparar cobrança"}
+          </button>
+        </>
+      )}
       {erro && (
         <p role="alert" className="mt-3 text-sm text-destructive">
           {erro}
@@ -236,7 +270,7 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
                   Copiar mensagem
                 </button>
                 <a
-                  href={"https://wa.me/?text=" + encodeURIComponent(mensagem(c))}
+                  href={linkWhatsApp(cliente?.telefone ?? ordem.telefone, mensagem(c))}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-11 items-center rounded-xl border px-3 text-xs font-semibold"
@@ -274,6 +308,6 @@ export function CobrancaAssistida({ ordem }: { ordem: Ordem }) {
           <p className="text-sm text-muted-foreground">Nenhuma cobrança preparada nesta ordem.</p>
         )}
       </div>
-    </section>
+    </div>
   );
 }

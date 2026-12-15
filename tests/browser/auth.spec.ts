@@ -71,3 +71,17 @@ test("login shows a connection error and allows another attempt", async ({ page 
   await page.getByRole("button", { name: "Não tem conta? Criar agora" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("solicita recuperação por e-mail sem enviar mensagens externas", async ({ page }) => {
+  let solicitado = false;
+  await page.route("https://example.supabase.co/**", (route) => {
+    solicitado = route.request().url().includes("/auth/v1/recover");
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/login");
+  await page.getByText("Esqueci a senha").click();
+  await page.getByLabel("E-mail cadastrado").fill("exemplo@example.com");
+  await page.getByText("Enviar link de recuperação").click();
+  await expect(page.getByText(/Se o e-mail estiver cadastrado/)).toBeVisible();
+  expect(solicitado).toBe(true);
+});

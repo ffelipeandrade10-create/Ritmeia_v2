@@ -32,6 +32,11 @@ const atalhos = [
   { to: "/estoque", label: "Estoque e custos", icon: Boxes },
   { to: "/equipe", label: "Equipe", icon: UsersRound },
 ] as const;
+let dadosRecentes: { dono: string; hora: number } | undefined;
+async function atualizar(dono: string) {
+  await Promise.all([loadOrdens(), loadClientes()]);
+  dadosRecentes = { dono, hora: Date.now() };
+}
 function irParaLogin() {
   const next = window.location.pathname + window.location.search;
   window.location.href = "/login?next=" + encodeURIComponent(next);
@@ -50,6 +55,7 @@ export function AppShell({
   const [pronto, setPronto] = useState(false);
   const [erroCarga, setErroCarga] = useState("");
   const [carregando, setCarregando] = useState(false);
+  const [avisoAtualizacao, setAvisoAtualizacao] = useState(false);
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
@@ -64,10 +70,15 @@ export function AppShell({
           return;
         }
         if (!ativo) return;
-        selecionarUsuario(data.session.user.id);
+        const mudou = selecionarUsuario(data.session.user.id);
         selecionarUsuarioClientes(data.session.user.id);
         setPronto(true);
-        await Promise.all([loadOrdens(), loadClientes()]);
+        if (
+          mudou ||
+          dadosRecentes?.dono !== data.session.user.id ||
+          Date.now() - dadosRecentes.hora > 30000
+        )
+          await atualizar(data.session.user.id);
       } catch (error) {
         if (ativo)
           setErroCarga(error instanceof Error ? error.message : "Falha ao carregar ordens.");
@@ -84,6 +95,7 @@ export function AppShell({
         } catch {
           /* Storage may be disabled. */
         }
+        dadosRecentes = undefined;
         limparOrdens();
         limparClientes();
         irParaLogin();
@@ -91,6 +103,7 @@ export function AppShell({
         const mudouOrdens = selecionarUsuario(session.user.id);
         const mudouClientes = selecionarUsuarioClientes(session.user.id);
         if (mudouOrdens || mudouClientes) {
+          dadosRecentes = undefined;
           setPronto(false);
           setTentativa((n) => n + 1);
         }
@@ -108,21 +121,21 @@ export function AppShell({
     let ultimaAtualizacao = 0;
     let cancelado = false;
 
+    // Uma falha aqui só avisa: a tela continua aberta para não perder o que foi digitado.
     const atualizarAoRetomar = () => {
       if (document.visibilityState !== "visible") return;
       const agora = Date.now();
       if (agora - ultimaAtualizacao < 5_000) return;
       ultimaAtualizacao = agora;
 
-      void Promise.all([loadOrdens(), loadClientes()]).catch((error: unknown) => {
-        if (!cancelado) {
-          setErroCarga(
-            error instanceof Error
-              ? error.message
-              : "Falha ao atualizar os dados após retomar o aplicativo.",
-          );
-        }
-      });
+      void Promise.all([loadOrdens(), loadClientes()]).then(
+        () => {
+          if (!cancelado) setAvisoAtualizacao(false);
+        },
+        () => {
+          if (!cancelado) setAvisoAtualizacao(true);
+        },
+      );
     };
 
     window.addEventListener("focus", atualizarAoRetomar);
@@ -278,6 +291,23 @@ export function AppShell({
                   type="button"
                   className="mt-3 min-h-11 rounded-xl border border-destructive/40 px-4 py-2 font-semibold"
                   onClick={() => setTentativa((n) => n + 1)}
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : null}
+            {avisoAtualizacao ? (
+              <div role="status" className="mb-5 rounded-2xl border bg-secondary p-4 text-sm">
+                <p>Sem conexão para atualizar. O que aparece na tela pode estar desatualizado.</p>
+                <button
+                  type="button"
+                  className="mt-2 min-h-11 rounded-xl border border-input bg-card px-4 font-semibold"
+                  onClick={() =>
+                    void Promise.all([loadOrdens(), loadClientes()]).then(
+                      () => setAvisoAtualizacao(false),
+                      () => setAvisoAtualizacao(true),
+                    )
+                  }
                 >
                   Tentar novamente
                 </button>

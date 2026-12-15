@@ -11,14 +11,21 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AgendaRouteImport } from './routes/agenda'
+import { Route as ClientesRouteImport } from './routes/clientes'
+import { Route as EquipeRouteImport } from './routes/equipe'
+import { Route as EstoqueRouteImport } from './routes/estoque'
 import { Route as FinanceiroRouteImport } from './routes/financeiro'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as NovaRouteImport } from './routes/nova'
 import { Route as OrdensRouteImport } from './routes/ordens'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
+import { Route as ApiHealthRouteImport } from './routes/api.health'
+import { Route as ClienteIdRouteImport } from './routes/cliente.$id'
 import { Route as OrdemIdRouteImport } from './routes/ordem.$id'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
+import { Route as ApiNfseEmitRouteImport } from './routes/api.nfse.emit'
+import { Route as ApiNfseStatusRouteImport } from './routes/api.nfse.status'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,6 +35,21 @@ const IndexRoute = IndexRouteImport.update({
 const AgendaRoute = AgendaRouteImport.update({
   id: '/agenda',
   path: '/agenda',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClientesRoute = ClientesRouteImport.update({
+  id: '/clientes',
+  path: '/clientes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipeRoute = EquipeRouteImport.update({
+  id: '/equipe',
+  path: '/equipe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EstoqueRoute = EstoqueRouteImport.update({
+  id: '/estoque',
+  path: '/estoque',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FinanceiroRoute = FinanceiroRouteImport.update({
@@ -61,6 +83,16 @@ const Char91DotwellKnownChar93OauthProtectedResourceRoute =
     path: '/.well-known/oauth-protected-resource',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClienteIdRoute = ClienteIdRouteImport.update({
+  id: '/cliente/$id',
+  path: '/cliente/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdemIdRoute = OrdemIdRouteImport.update({
   id: '/ordem/$id',
   path: '/ordem/$id',
@@ -71,94 +103,153 @@ const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
   path: '/.lovable/oauth/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiNfseEmitRoute = ApiNfseEmitRouteImport.update({
+  id: '/api/nfse/emit',
+  path: '/api/nfse/emit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNfseStatusRoute = ApiNfseStatusRouteImport.update({
+  id: '/api/nfse/status',
+  path: '/api/nfse/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/clientes': typeof ClientesRoute
+  '/equipe': typeof EquipeRoute
+  '/estoque': typeof EstoqueRoute
   '/financeiro': typeof FinanceiroRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/nova': typeof NovaRoute
   '/ordens': typeof OrdensRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/health': typeof ApiHealthRoute
+  '/cliente/$id': typeof ClienteIdRoute
   '/ordem/$id': typeof OrdemIdRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/nfse/emit': typeof ApiNfseEmitRoute
+  '/api/nfse/status': typeof ApiNfseStatusRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/clientes': typeof ClientesRoute
+  '/equipe': typeof EquipeRoute
+  '/estoque': typeof EstoqueRoute
   '/financeiro': typeof FinanceiroRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/nova': typeof NovaRoute
   '/ordens': typeof OrdensRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/health': typeof ApiHealthRoute
+  '/cliente/$id': typeof ClienteIdRoute
   '/ordem/$id': typeof OrdemIdRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/nfse/emit': typeof ApiNfseEmitRoute
+  '/api/nfse/status': typeof ApiNfseStatusRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agenda': typeof AgendaRoute
+  '/clientes': typeof ClientesRoute
+  '/equipe': typeof EquipeRoute
+  '/estoque': typeof EstoqueRoute
   '/financeiro': typeof FinanceiroRoute
   '/login': typeof LoginRoute
   '/mcp': typeof McpRoute
   '/nova': typeof NovaRoute
   '/ordens': typeof OrdensRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  '/api/health': typeof ApiHealthRoute
+  '/cliente/$id': typeof ClienteIdRoute
   '/ordem/$id': typeof OrdemIdRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
+  '/api/nfse/emit': typeof ApiNfseEmitRoute
+  '/api/nfse/status': typeof ApiNfseStatusRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/agenda'
+    | '/clientes'
+    | '/equipe'
+    | '/estoque'
     | '/financeiro'
     | '/login'
     | '/mcp'
     | '/nova'
     | '/ordens'
     | '/.well-known/oauth-protected-resource'
+    | '/api/health'
+    | '/cliente/$id'
     | '/ordem/$id'
     | '/.lovable/oauth/consent'
+    | '/api/nfse/emit'
+    | '/api/nfse/status'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/agenda'
+    | '/clientes'
+    | '/equipe'
+    | '/estoque'
     | '/financeiro'
     | '/login'
     | '/mcp'
     | '/nova'
     | '/ordens'
     | '/.well-known/oauth-protected-resource'
+    | '/api/health'
+    | '/cliente/$id'
     | '/ordem/$id'
     | '/.lovable/oauth/consent'
+    | '/api/nfse/emit'
+    | '/api/nfse/status'
   id:
     | '__root__'
     | '/'
     | '/agenda'
+    | '/clientes'
+    | '/equipe'
+    | '/estoque'
     | '/financeiro'
     | '/login'
     | '/mcp'
     | '/nova'
     | '/ordens'
     | '/.well-known/oauth-protected-resource'
+    | '/api/health'
+    | '/cliente/$id'
     | '/ordem/$id'
     | '/.lovable/oauth/consent'
+    | '/api/nfse/emit'
+    | '/api/nfse/status'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgendaRoute: typeof AgendaRoute
+  ClientesRoute: typeof ClientesRoute
+  EquipeRoute: typeof EquipeRoute
+  EstoqueRoute: typeof EstoqueRoute
   FinanceiroRoute: typeof FinanceiroRoute
   LoginRoute: typeof LoginRoute
   McpRoute: typeof McpRoute
   NovaRoute: typeof NovaRoute
   OrdensRoute: typeof OrdensRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
+  ApiHealthRoute: typeof ApiHealthRoute
+  ClienteIdRoute: typeof ClienteIdRoute
   OrdemIdRoute: typeof OrdemIdRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
+  ApiNfseEmitRoute: typeof ApiNfseEmitRoute
+  ApiNfseStatusRoute: typeof ApiNfseStatusRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -175,6 +266,27 @@ declare module '@tanstack/react-router' {
       path: '/agenda'
       fullPath: '/agenda'
       preLoaderRoute: typeof AgendaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/clientes': {
+      id: '/clientes'
+      path: '/clientes'
+      fullPath: '/clientes'
+      preLoaderRoute: typeof ClientesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipe': {
+      id: '/equipe'
+      path: '/equipe'
+      fullPath: '/equipe'
+      preLoaderRoute: typeof EquipeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/estoque': {
+      id: '/estoque'
+      path: '/estoque'
+      fullPath: '/estoque'
+      preLoaderRoute: typeof EstoqueRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/financeiro': {
@@ -219,6 +331,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cliente/$id': {
+      id: '/cliente/$id'
+      path: '/cliente/$id'
+      fullPath: '/cliente/$id'
+      preLoaderRoute: typeof ClienteIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ordem/$id': {
       id: '/ordem/$id'
       path: '/ordem/$id'
@@ -233,12 +359,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotlovableOauthConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/nfse/emit': {
+      id: '/api/nfse/emit'
+      path: '/api/nfse/emit'
+      fullPath: '/api/nfse/emit'
+      preLoaderRoute: typeof ApiNfseEmitRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/nfse/status': {
+      id: '/api/nfse/status'
+      path: '/api/nfse/status'
+      fullPath: '/api/nfse/status'
+      preLoaderRoute: typeof ApiNfseStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgendaRoute: AgendaRoute,
+  ClientesRoute: ClientesRoute,
+  EquipeRoute: EquipeRoute,
+  EstoqueRoute: EstoqueRoute,
   FinanceiroRoute: FinanceiroRoute,
   LoginRoute: LoginRoute,
   McpRoute: McpRoute,
@@ -246,8 +389,12 @@ const rootRouteChildren: RootRouteChildren = {
   OrdensRoute: OrdensRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
+  ApiHealthRoute: ApiHealthRoute,
+  ClienteIdRoute: ClienteIdRoute,
   OrdemIdRoute: OrdemIdRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
+  ApiNfseEmitRoute: ApiNfseEmitRoute,
+  ApiNfseStatusRoute: ApiNfseStatusRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

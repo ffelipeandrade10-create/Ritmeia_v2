@@ -39,6 +39,9 @@ export type Database = {
           user_id: string;
           peca_id: string;
           fornecedor_id: string | null;
+          ordem_id: string | null;
+          estorno_de: string | null;
+          estornado: boolean;
           tipo: string;
           quantidade: number;
           custo_unitario: number;
@@ -63,6 +66,18 @@ export type Database = {
       equipe_membros: {
         Row: { membro: string; dono: string; nome: string; funcao: string; criado_em: string };
         Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      entrada_complementos: {
+        Row: {
+          id: string;
+          ordem_id: string;
+          criado_em: string;
+          acessorios: string;
+          fotos: string[];
+        };
+        Insert: { id: string; ordem_id: string; acessorios: string; fotos: string[] };
         Update: never;
         Relationships: [];
       };
@@ -406,11 +421,19 @@ export type Database = {
     Functions: {
       ritmeia_convidar: { Args: { p_nome: string; p_funcao: string }; Returns: string };
       ritmeia_aceitar_convite: { Args: { p_codigo: string }; Returns: undefined };
-      ritmeia_fila: {
+      ritmeia_unir: { Args: { p_origem: string; p_destino: string }; Returns: undefined };
+      ritmeia_atualizar_contato: { Args: { p_cliente: string }; Returns: number };
+      ritmeia_usar_peca: {
+        Args: { p_id: string; p_ordem: string; p_peca: string; p_revisao: number; p_valor: number };
+        Returns: undefined;
+      };
+      ritmeia_estornar: { Args: { p_movimento: string }; Returns: undefined };
+      ritmeia_fila_tecnica: {
         Args: { p_dono: string; p_inicio: number };
         Returns: {
           id: string;
           numero: string;
+          problema: string | null;
           tipo_maquina: string;
           prazo: string | null;
           status: string;

@@ -34,6 +34,7 @@ export type Equipamento = {
 };
 
 type ClienteRow = {
+  unido_a?: string | null;
   id: string;
   nome: string;
   telefone: string | null;
@@ -185,7 +186,7 @@ export async function loadClientes(): Promise<void> {
     carregarTabela<EquipamentoRow>("equipamentos", "criado_em"),
   ]);
   if (versao !== cargaVersao || usuario !== usuarioAtivo) return;
-  clientes = clienteRows.map(clienteFromRow);
+  clientes = clienteRows.filter((c) => !c.unido_a).map(clienteFromRow);
   equipamentos = equipamentoRows.map(equipamentoFromRow);
   emit();
 }
@@ -286,6 +287,33 @@ export async function editarCliente(id: string, input: Partial<ClienteInput>): P
 
 export type EquipamentoInput = Omit<Equipamento, "id" | "criadoEm" | "atualizadoEm" | "clienteId">;
 
+// "S/N" não é um número de série: várias máquinas podem estar sem plaqueta.
+export const semSerie = /^(s\s*\/?\s*n|sem( n[uú]mero| s[eé]rie| n[uú]mero de s[eé]rie)?|-+|0+)$/i;
+
+export function mesmoTelefone(a?: string, b?: string) {
+  const digitos = a?.replace(/\D/g, "");
+  return Boolean(digitos && digitos === b?.replace(/\D/g, ""));
+}
+export function avisarDuplicata(telefone?: string, id?: string) {
+  const outro = clientes.find((c) => c.id !== id && mesmoTelefone(c.telefone, telefone));
+  return (
+    !outro ||
+    window.confirm(
+      "Esse telefone está cadastrado para " +
+        outro.nome +
+        ". Salvar outro cadastro com o mesmo número?",
+    )
+  );
+}
+function erroSerie(serie?: string) {
+  const existente = equipamentos.find((m) => m.serie && m.serie === serie?.trim());
+  const dono = clientes.find((c) => c.id === existente?.clienteId);
+  return Error(
+    dono
+      ? "Essa série já está cadastrada para " + dono.nome + ". Selecione a máquina no cadastro."
+      : "Número de série já cadastrado. Confira a lista de máquinas.",
+  );
+}
 function equipamentoPayload(
   clienteId: string,
   input: Partial<EquipamentoInput>,
@@ -294,7 +322,7 @@ function equipamentoPayload(
     cliente_id: clienteId,
     marca: input.marca?.trim() || null,
     modelo: input.modelo?.trim() || null,
-    serie: input.serie?.trim() || null,
+    serie: semSerie.test(input.serie?.trim() ?? "") ? null : input.serie?.trim() || null,
     apelido: input.apelido?.trim() || null,
     observacoes: input.observacoes?.trim() || null,
   };
@@ -328,9 +356,18 @@ export async function criarEquipamento(
       .eq("id", requisicaoId)
       .maybeSingle();
     if (!repetido.error && repetido.data) salva = repetido.data;
-    else throw new Error("Já existe uma máquina com este número de série.");
+    else throw erroSerie(input.serie);
   }
   if (!salva) throw new Error("Não foi possível salvar a máquina.");
+  if (
+    salva.cliente_id !== clienteId ||
+    Object.entries(equipamentoPayload(clienteId, input)).some(
+      ([k, v]) => (salva as Record<string, unknown>)[k] !== v,
+    )
+  )
+    throw Error(
+      "A máquina desta tentativa já foi cadastrada com outros dados. Selecione a máquina certa.",
+    );
   if (usuario !== usuarioAtivo || versao !== sessaoVersao) {
     throw new Error("A sessão mudou durante o cadastro da máquina.");
   }
@@ -355,6 +392,7 @@ export async function editarEquipamento(
     .eq("id", id)
     .select("*")
     .single();
+  if (error?.code === "23505") throw erroSerie(input.serie);
   if (error || !data) throw new Error("Não foi possível atualizar a máquina.");
   if (usuario !== usuarioAtivo || versao !== sessaoVersao) {
     throw new Error("A sessão mudou durante a atualização.");

@@ -1,15 +1,18 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ComprovanteEntrada } from "@/components/ComprovanteEntrada";
 import { CobrancaAssistida } from "@/components/CobrancaAssistida";
 import { NfsePreparation } from "@/components/NfsePreparation";
+import { supabase } from "@/integrations/supabase/client";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
-  STATUSES,
+  usarPeca,
+  orcamentoVigente,
   adicionarItem,
   alterarStatus,
+  aprovarOrcamento,
   dataHora,
   editarOrdem,
   excluirOrdem,
@@ -22,6 +25,9 @@ import {
   useOrdem,
   type Status,
 } from "@/lib/oficina-store";
+import { useCliente } from "@/lib/clientes-store";
+import { lerReais } from "@/lib/dinheiro";
+import { linkWhatsApp } from "@/lib/whatsapp";
 
 export const Route = createFileRoute("/ordem/$id")({
   head: () => ({
@@ -46,8 +52,23 @@ const bloco =
 
 function Detalhe() {
   const { id } = Route.useParams();
+  return <Ficha key={id} id={id} />;
+}
+function Ficha({ id }: { id: string }) {
+  const [fiscal, habilitar] = useState(false);
+  const [erroEtapa, avisarEtapa] = useState("");
+  useEffect(() => {
+    const c = new AbortController();
+    void fetch("/api/nfse/status", { signal: c.signal })
+      .then((r) => r.json())
+      .then((d) => habilitar(d.enabled === true))
+      .catch(() => habilitar(false));
+    return () => c.abort();
+  }, []);
+
   const navigate = useNavigate();
   const ordem = useOrdem(id);
+  const cliente = useCliente(ordem?.clienteId ?? "");
   const [editando, setEditando] = useState(false);
   const [item, setItem] = useState({ descricao: "", tipo: "Peça", valor: "" });
   const [pgto, setPgto] = useState({ valor: "", forma: "Pix" });
@@ -79,6 +100,33 @@ function Detalhe() {
         </Link>
       </AppShell>
     );
+  }
+
+  const telefone = cliente?.telefone ?? ordem.telefone;
+
+  function mudarEtapa(nova: Status) {
+    if (!ordem) return;
+    const falta = saldo(ordem);
+    const pergunta =
+      nova === "Entregue"
+        ? falta > 0
+          ? `Atenção: ainda falta receber ${moeda(falta)}. Entregar a máquina mesmo assim?`
+          : "Confirma que a máquina foi devolvida ao cliente?"
+        : ordem.status === "Entregue"
+          ? "Esta máquina consta como entregue. Desfazer a entrega?"
+          : "";
+    if (pergunta && !window.confirm(pergunta)) return;
+    avisarEtapa("");
+    setSalvandoOrdem(true);
+    void alterarStatus(ordem.id, nova, ordem.revisao)
+      .catch((e) => avisarEtapa(e instanceof Error ? e.message : "Não foi possível mudar a etapa."))
+      .finally(() => setSalvandoOrdem(false));
+  }
+
+  function textoOrcamento() {
+    if (!ordem) return "";
+    const linhas = ordem.itens.map((i) => `- ${i.descricao}: ${moeda(i.valor)}`).join("\n");
+    return `Olá, ${ordem.cliente}! Segue o orçamento da ${ordem.numero} (${ordem.tipoMaquina}):\n${linhas}\nTotal: ${moeda(total(ordem))}\nPodemos fazer o serviço?`;
   }
 
   return (
@@ -115,27 +163,73 @@ function Detalhe() {
             </p>
             <StatusBadge status={ordem.status} />
           </div>
-          <label htmlFor="andamento" className="mb-1 mt-4 block text-sm font-semibold">
-            Em que etapa está o serviço?
-          </label>
-          <select
-            id="andamento"
-            className={campo}
-            value={ordem.status}
-            disabled={salvandoOrdem || salvandoPagamento}
-            onChange={(e) =>
-              void executarAlteracao(() => alterarStatus(ordem.id, e.target.value as Status))
-            }
-          >
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <p className="text-sm mt-2 text-muted-foreground">
-            A mudança é salva ao escolher a etapa. Marque Entregue quando devolver a máquina.
-          </p>
+          <div id="andamento" className="mt-3 grid gap-2">
+            {ordem.status === "Aguardando aprovação" ? (
+              <a href="#orcamento" className="py-3 rounded-xl text-center font-bold bg-secondary">
+                Conferir orçamento e resposta
+              </a>
+            ) : (
+              <button
+                className="min-h-12 bg-primary text-primary-foreground font-bold rounded-xl"
+                disabled={salvandoOrdem || salvandoPagamento}
+                onClick={() =>
+                  mudarEtapa(
+                    ordem.status === "Pronta"
+                      ? "Entregue"
+                      : ordem.status === "Entregue" || ordem.status === "Em manutenção"
+                        ? "Pronta"
+                        : ordem.status === "Recebida"
+                          ? "Em diagnóstico"
+                          : "Em manutenção",
+                  )
+                }
+              >
+                {ordem.status === "Pronta"
+                  ? "Entregar máquina"
+                  : ordem.status === "Entregue"
+                    ? "Desfazer entrega"
+                    : ordem.status === "Em manutenção"
+                      ? "Marcar como pronta"
+                      : ordem.status === "Recebida"
+                        ? "Iniciar diagnóstico"
+                        : "Iniciar manutenção"}
+              </button>
+            )}
+            {ordem.status !== "Entregue" && (
+              <details>
+                <summary className="py-3 text-sm font-semibold cursor-pointer">
+                  Outras etapas
+                </summary>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      "Recebida",
+                      "Em diagnóstico",
+                      "Aguardando peças",
+                      "Em manutenção",
+                      "Pronta",
+                    ] as const
+                  )
+                    .filter((v) => v !== ordem.status)
+                    .map((v) => (
+                      <button
+                        key={v}
+                        className="rounded-xl border px-3"
+                        disabled={salvandoOrdem || salvandoPagamento}
+                        onClick={() => mudarEtapa(v)}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                </div>
+              </details>
+            )}
+            {erroEtapa && (
+              <p role="alert" className="text-destructive">
+                {erroEtapa}
+              </p>
+            )}
+          </div>
         </section>
 
         <section className={bloco}>
@@ -160,8 +254,9 @@ function Detalhe() {
           {editando ? (
             <EditarForm
               ordem={ordem}
-              onSalvar={async (dados) => {
-                if (await executarAlteracao(() => editarOrdem(ordem.id, dados))) setEditando(false);
+              onSalvar={async (dados, revisao) => {
+                if (await executarAlteracao(() => editarOrdem(ordem.id, dados, revisao)))
+                  setEditando(false);
               }}
             />
           ) : (
@@ -188,12 +283,15 @@ function Detalhe() {
         </section>
 
         {erroOrdem ? (
-          <p
+          <div
             role="alert"
-            className="rounded-xl border border-destructive p-3 text-sm text-destructive"
+            className="fixed inset-x-4 bottom-24 z-30 mx-auto max-w-md rounded-xl border border-destructive bg-card p-3 text-sm text-destructive shadow-lg md:bottom-6"
           >
-            {erroOrdem}
-          </p>
+            <p>{erroOrdem}</p>
+            <button type="button" className="min-h-11 font-bold" onClick={() => setErroOrdem("")}>
+              Fechar aviso
+            </button>
+          </div>
         ) : null}
         {salvandoOrdem ? (
           <p role="status" className="text-sm text-muted-foreground">
@@ -217,8 +315,17 @@ function Detalhe() {
                 <span className="text-sm font-semibold">{moeda(i.valor)}</span>
                 <button
                   disabled={salvandoOrdem || salvandoPagamento}
-                  onClick={() => void executarAlteracao(() => removerItem(ordem.id, i.id))}
-                  aria-label="Remover item"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `Remover "${i.descricao}" (${moeda(i.valor)})?${i.pecaId ? " A peça voltará ao estoque." : ""}`,
+                      )
+                    )
+                      return;
+                    void executarAlteracao(() => removerItem(ordem.id, i.id));
+                  }}
+                  aria-label={"Remover " + i.descricao}
+                  className="inline-flex items-center justify-center min-h-12 min-w-12"
                 >
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </button>
@@ -229,6 +336,7 @@ function Detalhe() {
             ) : null}
           </div>
 
+          {ordem.status !== "Entregue" && <PecaEstoque key={ordem.revisao} ordem={ordem} />}
           <div className="mt-4 space-y-2">
             <label className="block font-semibold text-sm">
               Descrição do item
@@ -262,10 +370,11 @@ function Detalhe() {
                 />
               </label>
             </div>
+            <Conferencia texto={item.valor} />
             <button
               disabled={salvandoOrdem || salvandoPagamento}
               onClick={async () => {
-                const valor = Number(item.valor.replace(",", "."));
+                const valor = lerReais(item.valor);
                 if (
                   !item.descricao.trim() ||
                   !item.valor.trim() ||
@@ -304,22 +413,55 @@ function Detalhe() {
               <span>{moeda(saldo(ordem))}</span>
             </div>
           </div>
+          <div id="orcamento" />
+          {ordem.itens.length > 0 && !["Pronta", "Entregue"].includes(ordem.status) ? (
+            <div className="mt-4 grid gap-2">
+              <a
+                href={linkWhatsApp(telefone, textoOrcamento())}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-input px-3 font-bold"
+              >
+                Enviar orçamento pelo WhatsApp
+              </a>
+              {!orcamentoVigente(ordem) ? (
+                <button
+                  type="button"
+                  disabled={salvandoOrdem || salvandoPagamento}
+                  onClick={() => mudarEtapa("Aguardando aprovação")}
+                  className="min-h-12 rounded-xl bg-secondary px-3 font-bold"
+                >
+                  Já enviei: aguardar resposta
+                </button>
+              ) : null}
+              {orcamentoVigente(ordem) ? (
+                <button
+                  type="button"
+                  disabled={salvandoOrdem || salvandoPagamento}
+                  onClick={() => {
+                    if (!window.confirm(`O cliente aprovou ${moeda(total(ordem))}?`)) return;
+                    void executarAlteracao(() => aprovarOrcamento(ordem.id, ordem.revisao));
+                  }}
+                  className="min-h-12 rounded-xl bg-accent px-3 font-bold text-accent-foreground"
+                >
+                  Cliente aprovou o orçamento
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </section>
 
-        <details className="bg-card border rounded-xl">
-          <summary className="cursor-pointer p-4 font-semibold">
-            Nota fiscal de serviço (NFS-e)
-          </summary>
-          <NfsePreparation ordem={ordem} />
-        </details>
-
-        <CobrancaAssistida ordem={ordem} />
+        {fiscal && (
+          <details className="bg-card border rounded-xl">
+            <summary className="cursor-pointer p-4 font-semibold">
+              Nota fiscal de serviço (NFS-e)
+            </summary>
+            <NfsePreparation ordem={ordem} />
+          </details>
+        )}
 
         <section id="pagamentos" className={bloco}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Financeiro
-          </p>
-          <h2 className="mb-3 mt-1 font-extrabold tracking-tight">Pagamentos</h2>
+          <h2 className="font-extrabold text-lg">Receber pagamento</h2>
           {ordem.pagamentos.map((p) => (
             <div key={p.id} className="flex justify-between text-sm">
               <span className="text-muted-foreground">
@@ -331,83 +473,88 @@ function Detalhe() {
           {ordem.pagamentos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>
           ) : null}
-          {saldo(ordem) > 0 && (
-            <button
-              type="button"
-              className="mt-2 text-accent font-bold text-sm"
-              onClick={() =>
-                setPgto((p) => ({ ...p, valor: saldo(ordem).toFixed(2).replace(".", ",") }))
-              }
-            >
-              Preencher saldo de {moeda(saldo(ordem))}
-            </button>
-          )}
-          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <label className="block font-semibold text-sm">
-              Recebido (R$)
-              <input
-                className={campo}
-                inputMode="decimal"
-                placeholder="Valor R$"
-                value={pgto.valor}
-                onChange={(e) => setPgto((p) => ({ ...p, valor: e.target.value }))}
-              />
-            </label>
-            <label className="block font-semibold text-sm">
-              Forma de pagamento
-              <select
-                className={campo}
-                value={pgto.forma}
-                onChange={(e) => setPgto((p) => ({ ...p, forma: e.target.value }))}
+          <CobrancaAssistida ordem={ordem}>
+            {saldo(ordem) > 0 && (
+              <button
+                type="button"
+                className="mt-2 text-accent font-bold text-sm"
+                onClick={() =>
+                  setPgto((p) => ({ ...p, valor: saldo(ordem).toFixed(2).replace(".", ",") }))
+                }
               >
-                <option>Pix</option>
-                <option>Dinheiro</option>
-                <option>Cartão</option>
-              </select>
-            </label>
-          </div>
-          <button
-            disabled={salvandoPagamento || salvandoOrdem}
-            onClick={async () => {
-              const valor = Number(pgto.valor.replace(",", "."));
-              setErroPagamento("");
-              if (
-                !Number.isFinite(valor) ||
-                valor <= 0 ||
-                Math.round(valor * 100) > Math.round(saldo(ordem) * 100)
-              ) {
-                setErroPagamento("Informe um valor positivo que não ultrapasse o saldo pendente.");
-                return;
-              }
-              setSalvandoPagamento(true);
-              try {
-                await registrarPagamento(
-                  ordem.id,
-                  valor,
-                  pgto.forma as "Pix" | "Dinheiro" | "Cartão",
-                );
-                setPgto({ valor: "", forma: pgto.forma });
-              } catch (error) {
-                setErroPagamento(
-                  error instanceof Error ? error.message : "Falha ao registrar o pagamento.",
-                );
-              } finally {
-                setSalvandoPagamento(false);
-              }
-            }}
-            className="mt-2 w-full rounded-xl bg-accent py-3 font-bold text-accent-foreground disabled:opacity-50"
-          >
-            {salvandoPagamento ? "Salvando..." : "Registrar pagamento"}
-          </button>
-          {erroPagamento ? (
-            <p role="alert" className="mt-2 text-sm text-destructive">
-              {erroPagamento}
+                Preencher saldo de {moeda(saldo(ordem))}
+              </button>
+            )}
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block font-semibold text-sm">
+                Recebido (R$)
+                <input
+                  className={campo}
+                  inputMode="decimal"
+                  placeholder="Valor R$"
+                  value={pgto.valor}
+                  onChange={(e) => setPgto((p) => ({ ...p, valor: e.target.value }))}
+                />
+              </label>
+              <label className="block font-semibold text-sm">
+                Forma de pagamento
+                <select
+                  className={campo}
+                  value={pgto.forma}
+                  onChange={(e) => setPgto((p) => ({ ...p, forma: e.target.value }))}
+                >
+                  <option>Pix</option>
+                  <option>Dinheiro</option>
+                  <option>Cartão</option>
+                </select>
+              </label>
+            </div>
+            <Conferencia texto={pgto.valor} />
+            <button
+              disabled={salvandoPagamento || salvandoOrdem}
+              onClick={async () => {
+                const valor = lerReais(pgto.valor);
+                setErroPagamento("");
+                if (
+                  !Number.isFinite(valor) ||
+                  valor <= 0 ||
+                  Math.round(valor * 100) > Math.round(saldo(ordem) * 100)
+                ) {
+                  setErroPagamento(
+                    "Informe um valor positivo que não ultrapasse o saldo pendente.",
+                  );
+                  return;
+                }
+                setSalvandoPagamento(true);
+                try {
+                  await registrarPagamento(
+                    ordem.id,
+                    valor,
+                    pgto.forma as "Pix" | "Dinheiro" | "Cartão",
+                  );
+                  setPgto({ valor: "", forma: pgto.forma });
+                } catch (error) {
+                  setErroPagamento(
+                    error instanceof Error ? error.message : "Falha ao registrar o pagamento.",
+                  );
+                } finally {
+                  setSalvandoPagamento(false);
+                }
+              }}
+              className="mt-2 w-full rounded-xl bg-accent py-3 font-bold text-accent-foreground disabled:opacity-50"
+            >
+              {salvandoPagamento ? "Salvando..." : "Registrar pagamento"}
+            </button>
+            {erroPagamento ? (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {erroPagamento}
+              </p>
+            ) : null}
+            <p className="mt-2 text-xs text-muted-foreground">
+              Confirme o recebimento no banco ou maquininha antes de registrar. O Pix não tem baixa
+              automática nesta versão.
             </p>
-          ) : null}
-          <p className="mt-2 text-xs text-muted-foreground">
-            Confirme o recebimento no banco ou maquininha antes de registrar. O Pix não tem baixa
-            automática nesta versão.
-          </p>
+          </CobrancaAssistida>
         </section>
 
         <details className={bloco}>
@@ -449,6 +596,16 @@ function Detalhe() {
   );
 }
 
+function Conferencia({ texto }: { texto: string }) {
+  if (!texto.trim()) return null;
+  const valor = lerReais(texto);
+  return (
+    <p role="status" className="text-sm font-semibold">
+      {Number.isFinite(valor) ? `Valor entendido: ${moeda(valor)}` : "Valor não reconhecido."}
+    </p>
+  );
+}
+
 function Linha({ k, v }: { k: string; v?: string | undefined }) {
   if (!v || !v.trim()) return null;
   return (
@@ -464,8 +621,9 @@ function EditarForm({
   onSalvar,
 }: {
   ordem: import("@/lib/oficina-store").Ordem;
-  onSalvar: (dados: Partial<import("@/lib/oficina-store").Ordem>) => Promise<void>;
+  onSalvar: (dados: Partial<import("@/lib/oficina-store").Ordem>, revisao: number) => Promise<void>;
 }) {
+  const [revisaoAberta] = useState(ordem.revisao);
   const [f, setF] = useState({
     cliente: ordem.cliente,
     telefone: ordem.telefone ?? "",
@@ -537,24 +695,127 @@ function EditarForm({
       </label>
       <button
         onClick={() =>
-          onSalvar({
-            ...(ordem.clienteId
-              ? {}
-              : {
-                  cliente: f.cliente.trim(),
-                  telefone: f.telefone.trim() || undefined,
-                }),
-            marca: f.marca.trim() || undefined,
-            modelo: f.modelo.trim() || undefined,
-            problema: f.problema.trim(),
-            observacoes: f.observacoes.trim() || undefined,
-            prazo: f.prazo ? new Date(f.prazo + "T12:00:00").toISOString() : undefined,
-          })
+          onSalvar(
+            {
+              ...(ordem.clienteId
+                ? {}
+                : {
+                    cliente: f.cliente.trim(),
+                    telefone: f.telefone.trim() || undefined,
+                  }),
+              marca: f.marca.trim() || undefined,
+              modelo: f.modelo.trim() || undefined,
+              problema: f.problema.trim(),
+              observacoes: f.observacoes.trim() || undefined,
+              prazo: f.prazo ? new Date(f.prazo + "T12:00:00").toISOString() : undefined,
+            },
+            revisaoAberta,
+          )
         }
         className="w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground"
       >
         Salvar alterações
       </button>
     </div>
+  );
+}
+
+function PecaEstoque({ ordem }: { ordem: import("@/lib/oficina-store").Ordem }) {
+  const [pecas, listar] = useState<{ id: string; nome: string; saldo: number }[]>([]);
+  const [erro, avisar] = useState("");
+  const [ocupado, aguarde] = useState(false);
+  const [valor, digitar] = useState("");
+  const [pedido, renovar] = useState(() => crypto.randomUUID());
+  async function carregar() {
+    avisar("");
+    const lista: typeof pecas = [];
+    for (let i = 0; ; i += 500) {
+      const r = await supabase
+        .from("pecas_estoque")
+        .select("id,nome,saldo")
+        .gt("saldo", 0)
+        .order("nome")
+        .range(i, i + 499);
+      if (r.error) {
+        avisar("Falha ao consultar o estoque. Feche e abra novamente.");
+        return;
+      }
+      lista.push(...r.data);
+      if (r.data.length < 500) break;
+    }
+    listar(lista);
+  }
+  return (
+    <details
+      className="mt-3 bg-secondary p-3 rounded-xl"
+      onToggle={(e) => {
+        if (e.currentTarget.open) void carregar();
+      }}
+    >
+      <summary className="font-bold pt-2 cursor-pointer">Usar peça do estoque</summary>
+      <p className="mb-2 text-sm">
+        Retira uma unidade agora. Use a descrição manual abaixo para orçar sem retirar.
+      </p>
+      <form
+        className="grid gap-2"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (ocupado) return;
+          const p = String(new FormData(e.currentTarget).get("peca"));
+          const v = lerReais(valor);
+          if (!Number.isFinite(v)) {
+            avisar("Confira o preço.");
+            return;
+          }
+          aguarde(true);
+          try {
+            await usarPeca(ordem, p, v, pedido);
+          } catch (err) {
+            avisar(err instanceof Error ? err.message : "Confira o estoque.");
+          } finally {
+            aguarde(false);
+          }
+        }}
+      >
+        <label>
+          Peça disponível
+          <select
+            required
+            name="peca"
+            className={campo}
+            defaultValue=""
+            onChange={() => renovar(crypto.randomUUID())}
+          >
+            <option value="">Selecione</option>
+            {pecas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome} · {p.saldo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Preço de venda (R$)
+          <input
+            required
+            className={campo}
+            inputMode="decimal"
+            value={valor}
+            onChange={(e) => {
+              digitar(e.target.value);
+              renovar(crypto.randomUUID());
+            }}
+          />
+        </label>
+        <Conferencia texto={valor} />
+        <button
+          disabled={ocupado || !pecas.length}
+          className="rounded-xl border bg-card font-semibold"
+        >
+          Adicionar e baixar 1 unidade
+        </button>
+        {erro && <p role="alert">{erro}</p>}
+      </form>
+    </details>
   );
 }

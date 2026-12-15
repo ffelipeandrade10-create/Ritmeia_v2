@@ -47,16 +47,39 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   let fiscalDraft: Record<string, unknown> | null = null;
   let charge: Record<string, unknown> | null = null;
   let dataReads = 0;
+  let ordensCriadas = 0;
+  let falhouFoto = false;
+  let falhouMaquina = false;
+  const idsClientes: string[] = [];
+  await page.route("**/api/nfse/status", (r) =>
+    r.fulfill({
+      json: {
+        enabled: true,
+        ready: false,
+        ambiente: "homologacao",
+        provider: "nacional",
+        missing: [],
+        invalid: [],
+      },
+    }),
+  );
+
   await page.route("https://example.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/rest/v1/entrada_comprovantes") {
       if (route.request().method() === "POST") {
+        if (!falhouFoto) {
+          falhouFoto = true;
+          await route.fulfill({ status: 400, json: { message: "Erro de teste" } });
+          return;
+        }
         entrada = route.request().postDataJSON();
         await route.fulfill({ status: 201, body: "" });
       } else await route.fulfill({ json: entrada ? [entrada] : [] });
     } else if (url.pathname === "/rest/v1/clientes") {
       if (route.request().method() === "POST") {
         const posted = JSON.parse(route.request().postData() ?? "{}");
+        idsClientes.push(posted.id);
         savedClient = {
           telefone: null,
           documento: null,
@@ -91,6 +114,11 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
     } else if (url.pathname === "/rest/v1/equipamentos") {
       if (route.request().method() === "POST") {
         const posted = JSON.parse(route.request().postData() ?? "{}");
+        if (!falhouMaquina) {
+          falhouMaquina = true;
+          await route.fulfill({ status: 400, json: { message: "Erro de teste" } });
+          return;
+        }
         savedEquipment = {
           marca: null,
           modelo: null,
@@ -118,6 +146,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
     } else if (url.pathname === "/rest/v1/ordens") {
       if (route.request().method() === "POST") {
         const posted = JSON.parse(route.request().postData() ?? "{}");
+        ordensCriadas++;
         saved = {
           telefone: null,
           marca: null,
@@ -256,7 +285,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(page.getByText("Nenhuma máquina na oficina no momento.")).toBeVisible();
 
   await page.getByRole("link", { name: "Nova entrada" }).first().click();
-  await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de teste");
+  await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Teste anterior");
   await page.locator("form select").selectOption("Motosserra");
   await page.locator('textarea[placeholder="O que o cliente relatou"]').fill("Motor não liga");
   await page.getByText("Fotos e acessórios", { exact: true }).click();
@@ -275,6 +304,14 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(page.getByLabel("Acessórios entregues")).toHaveValue("Lâmina e cinto");
   await expect(page.getByAltText("Foto selecionada 1")).toBeVisible();
   await page.getByRole("button", { name: "Salvar entrada" }).click();
+  await expect(page.getByText("Não foi possível salvar a máquina.")).toBeVisible();
+  await page.getByLabel("Nome do cliente").fill("Cliente de teste");
+  await page.getByLabel("Tipo de máquina").selectOption("Motosserra");
+  await page.getByRole("button", { name: "Salvar entrada" }).click();
+  await expect(page.getByLabel("Problema relatado")).toBeDisabled();
+  await page.getByRole("button", { name: "Salvar fotos e acessórios" }).click();
+  await expect.poll(() => ordensCriadas).toBe(1);
+  expect(new Set(idsClientes).size).toBe(2);
 
   await expect(page).toHaveURL(/\/ordem\//);
   await expect(page.getByText("OS-0001").first()).toBeVisible();
@@ -303,7 +340,9 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Peças e mão de obra" }) });
   await itens.locator('input[placeholder="Descrição"]').fill("Reparo");
-  await itens.locator("select").selectOption("Mão de obra");
+  await itens.getByLabel("Tipo de item").selectOption("Mão de obra");
+  await itens.locator('input[placeholder="Valor R$"]').fill("1.250");
+  await expect(itens).toContainText("R$ 1.250,00");
   await itens.locator('input[placeholder="Valor R$"]').fill("100");
   await itens.getByRole("button", { name: "Adicionar item" }).click();
   await expect(itens).toContainText("R$ 100,00");
@@ -322,7 +361,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await page.getByRole("button", { name: /Preencher saldo de/ }).click();
   await expect(page.getByLabel("Recebido (R$)", { exact: true })).toHaveValue("100,00");
   await itens.locator('input[placeholder="Descrição"]').fill("Ajuste de cadastro fiscal");
-  await itens.locator("select").selectOption("Mão de obra");
+  await itens.getByLabel("Tipo de item").selectOption("Mão de obra");
   await itens.locator('input[placeholder="Valor R$"]').fill("0");
   await itens.getByRole("button", { name: "Adicionar item" }).click();
   await expect(fiscal).toContainText("A OS mudou depois que este rascunho foi preparado.");
@@ -331,7 +370,8 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
 
   const cobrancas = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Cobranças assistidas" }) });
+    .filter({ has: page.getByRole("heading", { name: "Receber pagamento" }) });
+  await cobrancas.getByText("Pedir pagamento pelo WhatsApp").click();
   await cobrancas.getByRole("textbox", { name: "Valor da cobrança" }).fill("60");
   await cobrancas.getByRole("button", { name: "Preparar cobrança" }).click();
   await expect(cobrancas.getByRole("button", { name: "Cliente avisou que pagou" })).toBeVisible();
@@ -350,6 +390,24 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(itens).toContainText("R$ 60,00");
   await expect(itens).toContainText("R$ 40,00");
 
+  await itens.getByText("Já enviei: aguardar resposta").click();
+  page.once("dialog", (d) => void d.accept());
+  await itens.getByText("Cliente aprovou o orçamento").click();
+  await page.getByText("Marcar como pronta").click();
+  const entregar = page.getByRole("button", { name: "Entregar máquina" });
+  let pergunta = "";
+  page.once("dialog", (d) => {
+    pergunta = d.message();
+    void d.dismiss();
+  });
+  await entregar.click();
+  expect(pergunta).toMatch(/40,00/);
+  await expect(entregar).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await entregar.click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByText("Desfazer entrega").click();
+  await expect(entregar).toBeVisible();
   await page.getByRole("link", { name: "Financeiro" }).first().click();
   await expect(page.getByText("Recebido no mês")).toBeVisible();
   await expect(page.getByText("R$ 60,00").first()).toBeVisible();
@@ -471,7 +529,7 @@ test("estoque mantém os valores do mês corretos mesmo após falha de rede", as
   await expect(page.getByText(/Resultado:.*40,00/).first()).toBeVisible();
 });
 
-test("equipe e assistente local em tela pequena", async ({ page }) => {
+test("equipe e relato técnico em tela pequena", async ({ page }) => {
   const usuario = await autenticarTeste(page);
   const dono = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
   let status = "Recebida";
@@ -485,9 +543,18 @@ test("equipe e assistente local em tela pequena", async ({ page }) => {
       return route.fulfill({
         json: [{ membro: usuario.id, dono, nome: "Teste", funcao: "tecnico" }],
       });
-    if (recurso === "ritmeia_fila")
+    if (recurso === "ritmeia_fila_tecnica")
       return route.fulfill({
-        json: [{ id: dono, numero: "OS-0123", tipo_maquina: "Gerador", status, revisao: 1 }],
+        json: [
+          {
+            id: dono,
+            numero: "OS-0123",
+            tipo_maquina: "Gerador",
+            problema: "Correia solta",
+            status,
+            revisao: 1,
+          },
+        ],
       });
     if (recurso === "ritmeia_status_tecnico") status = req.postDataJSON().p_status;
     return route.fulfill({ json: [] });
@@ -496,21 +563,7 @@ test("equipe e assistente local em tela pequena", async ({ page }) => {
   const sessao = await page.context().newCDPSession(page);
   await sessao.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.goto("/");
-  await page.getByText("Assistente local", { exact: true }).click();
-  const perguntar = page.getByLabel("Pergunta sobre as ordens");
-  await perguntar.fill("Quantas peças em atraso?");
-  await perguntar.press("Enter");
-  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
-    "Aguardando peças · 0",
-  );
-  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
-    "Serviços atrasados · 0",
-  );
-  await perguntar.fill("registrar pagamento");
-  await perguntar.press("Enter");
-  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
-    "Pergunte sobre",
-  );
+  await expect(page.getByText("Assistente local")).toHaveCount(0);
   await page.getByRole("link", { name: "Equipe", exact: true }).click();
   await page.getByLabel("Nome na equipe").fill("Teste");
   await page.getByText("Gerar convite").click();
@@ -518,6 +571,7 @@ test("equipe e assistente local em tela pequena", async ({ page }) => {
   await page.getByLabel("Código recebido").fill(dono);
   await page.getByText("Aceitar convite").click();
   await page.getByText("Ver fila").click();
+  await expect(page.getByText(/Correia solta/)).toBeVisible();
   await page.getByLabel("Novo andamento de OS-0123").selectOption("Pronta");
   await page.getByText("Salvar andamento").click();
   await expect(page.getByText(/Pronta · Sem prazo/)).toBeVisible();
@@ -577,4 +631,35 @@ test("primeiro atendimento, menu, prazos e correção do nome no celular", async
   await page.getByRole("button", { name: "Salvar entrada" }).click();
   await expect(page.getByLabel("Problema relatado")).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("mantém formulário ao falhar na retomada e reaproveita dados na navegação", async ({
+  page,
+}) => {
+  await autenticarTeste(page);
+  let falha = false,
+    leituras = 0;
+  await page.route("https://example.supabase.co/**", (r) => {
+    if (r.request().url().includes("/ordens?")) {
+      leituras++;
+      if (falha) return r.fulfill({ status: 400, json: { message: "Falha" } });
+    }
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  await page.getByText("Buscar uma ordem").click();
+  await expect(page.getByLabel("Mostrar ordens")).toBeVisible();
+  expect(leituras).toBe(1);
+  await page.getByRole("link", { name: "Clientes", exact: true }).click();
+  await page.getByRole("button", { name: "Novo cliente" }).click();
+  const nome = page.getByLabel("Nome do cliente");
+  await nome.fill("Nome em edição");
+  falha = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText(/Sem conexão para atualizar/)).toBeVisible();
+  await expect(nome).toHaveValue("Nome em edição");
+  falha = false;
+  await page.getByText("Tentar novamente").click();
+  await expect(page.getByText(/Sem conexão para atualizar/)).toHaveCount(0);
+  await expect(nome).toHaveValue("Nome em edição");
 });

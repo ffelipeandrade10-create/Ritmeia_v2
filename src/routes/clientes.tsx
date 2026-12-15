@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Plus, Search, UserRound } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { criarCliente, useClientes, useEquipamentos } from "@/lib/clientes-store";
+import { avisarDuplicata, criarCliente, useClientes, useEquipamentos } from "@/lib/clientes-store";
 import { useOrdens } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/clientes")({
@@ -53,7 +53,7 @@ function Clientes() {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    if (salvando) return;
+    if (salvando || !avisarDuplicata(form.telefone)) return;
     setSalvando(true);
     setErro("");
     try {
