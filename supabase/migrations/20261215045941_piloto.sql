@@ -75,6 +75,7 @@ CREATE FUNCTION ritmeia_privado.copiar() RETURNS void LANGUAGE plpgsql SET searc
 DECLARE hoje date:=(now() AT TIME ZONE 'America/Sao_Paulo')::date; pacote jsonb;
 BEGIN
  PERFORM pg_advisory_xact_lock(13895531);
+ IF (SELECT count(*) FROM ritmeia_privado.copias)>=8 THEN RETURN; END IF;
  SELECT jsonb_build_object('tables',jsonb_build_object(
  'clientes',(SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]') FROM public.clientes t),
  'equipamentos',(SELECT coalesce(jsonb_agg(to_jsonb(t)),'[]') FROM public.equipamentos t),
@@ -94,6 +95,5 @@ BEGIN
  'seq',(SELECT jsonb_build_object('last_value',last_value,'is_called',is_called) FROM public.oficinia_os_seq)) INTO pacote;
  IF octet_length(pacote::text)>16777216 THEN RAISE EXCEPTION 'Cópia acima de 16 MiB. Exportar externamente.'; END IF;
  INSERT INTO ritmeia_privado.copias(dia,dados,resumo) VALUES(hoje,pacote,encode(sha256(convert_to(pacote::text,'UTF8')),'hex')) ON CONFLICT(dia) DO NOTHING;
- DELETE FROM ritmeia_privado.copias WHERE dia<hoje-7;
 END $$;
 REVOKE ALL ON FUNCTION ritmeia_privado.copiar() FROM PUBLIC,anon,authenticated;
