@@ -416,7 +416,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           </p>
         )}
       <p className="text-sm text-muted-foreground">
-        Preencha os campos com <strong>*</strong>. Você pode adicionar fotos e acessórios agora ou depois, na ordem.
+        Preencha os campos com <strong>*</strong>. Fotos e acessórios podem ser incluídos depois.
       </p>
       <fieldset className="min-w-0 space-y-5" disabled={!!ordemCriadaId || salvando}>
         <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
