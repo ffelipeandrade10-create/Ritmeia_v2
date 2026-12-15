@@ -167,7 +167,7 @@ export function AppShell({
         >
           <RitmeiaBrand />
         </Link>
-        <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/50">
+        <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/75">
           Área de trabalho
         </p>
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
@@ -190,7 +190,7 @@ export function AppShell({
           <Plus className="h-5 w-5" /> Nova ordem de serviço
         </Link>
         <div className="mt-4 border-t border-sidebar-border pt-5">
-          <p className="px-4 text-xs text-sidebar-foreground/55">Minha conta</p>
+          <p className="px-4 text-xs text-sidebar-foreground/75">Minha conta</p>
           <button
             type="button"
             onClick={sair}
