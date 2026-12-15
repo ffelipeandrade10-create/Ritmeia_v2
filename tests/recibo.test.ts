@@ -31,3 +31,26 @@ test("valida dígitos do CNPJ antes de imprimir", () => {
   expect(formatarCnpj("00000000000000")).toBeNull();
   expect(formatarCnpj("12.ABC.345/01DE-35")).toBe("12.ABC.345/01DE-35");
 });
+
+import { separar, concluidas } from "../src/lib/fechamento";
+import type { Ordem } from "../src/lib/oficina-store";
+test("prévia fiscal separa peças e serviços em centavos", () => {
+  expect(
+    separar({
+      itens: [
+        { tipo: "Peça", id: "a", descricao: "Carburador", valor: 230 },
+        { tipo: "Mão de obra", id: "b", descricao: "Troca", valor: 150 },
+      ],
+    }),
+  ).toEqual({ servicos: 150, pecas: 230 });
+});
+test("relatório usa a conclusão em Brasília, sem repetir na entrega", () => {
+  const base = {
+    status: "Entregue",
+    concluidaEm: "2026-12-01T02:59:59Z",
+    entregueEm: "2026-12-02T15:00:00Z",
+  } as Ordem;
+  expect(concluidas([base], "2026-11")).toHaveLength(1);
+  expect(concluidas([base], "2026-12")).toHaveLength(0);
+  expect(concluidas([{ ...base, status: "Em manutenção" }], "2026-11")).toHaveLength(0);
+});

@@ -155,6 +155,12 @@ export const Route = createFileRoute("/api/nfse/emit")({
           });
         }
 
+        if (config.ambiente !== "homologacao" || process.env["NFSE_OFICINA_USER_ID"] !== userId)
+          return jsonError(
+            403,
+            "oficina_inativa",
+            "Emissão de teste não habilitada para esta oficina.",
+          );
         if (!process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
           return jsonError(
             503,
@@ -197,6 +203,25 @@ export const Route = createFileRoute("/api/nfse/emit")({
           );
         }
 
+        if (
+          existing.ambiente !== config.ambiente ||
+          !["rascunho", "pronto", "rejeitado", "enviando"].includes(existing.status)
+        )
+          return jsonError(409, "indisponivel", "Documento indisponível para transmissão.");
+        const { data: outras, error: erroConsulta } = await supabaseAdmin
+          .from("documentos_fiscais")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("ordem_id", existing.ordem_id)
+          .neq("id", existing.id)
+          .in("status", ["enviando", "emitido", "pronto", "rascunho"]);
+        if (erroConsulta || !outras || outras.length)
+          return jsonError(
+            409,
+            "duplicidade",
+            "Confira a situação fiscal da ordem antes de continuar.",
+          );
+
         const { data: reserved, error: reserveError } = await supabaseAdmin.rpc(
           "ritmeia_reservar_dps",
           {
@@ -210,6 +235,11 @@ export const Route = createFileRoute("/api/nfse/emit")({
           return jsonError(409, "dps_reservation_failed", "Não foi possível reservar a DPS.");
         }
 
+        if (
+          !["pronto", "rejeitado", "enviando"].includes(reserved.status) ||
+          reserved.ambiente !== config.ambiente
+        )
+          return jsonError(409, "situacao_alterada", "Atualize o histórico fiscal.");
         const profile = profileFromConfig(config);
         const snapshot = snapshotFromDocument(reserved);
 
@@ -263,8 +293,22 @@ export const Route = createFileRoute("/api/nfse/emit")({
                 { chaveAcesso: reconciliation.chaveAcesso },
               );
             }
+            if (
+              reconciliation.status !== 404 ||
+              reserved.status === "enviando" ||
+              reserved.erro_codigo === "NETWORK"
+            )
+              return jsonError(
+                409,
+                "confirmacao_pendente",
+                "Emissão anterior sem confirmação. Consulte o emissor antes de reenviar.",
+              );
           } catch {
-            // Reconciliation failure must never consume a new DPS number. The same reservation is reused below.
+            return jsonError(
+              503,
+              "consulta_pendente",
+              "Consulta ao emissor indisponível. Nenhuma nova transmissão foi feita.",
+            );
           }
         }
 
@@ -287,8 +331,28 @@ export const Route = createFileRoute("/api/nfse/emit")({
           );
         }
 
+        const { data: ordemAtual, error: falha } = await supabaseAdmin
+          .from("ordens")
+          .select("revisao,status")
+          .eq("id", reserved.ordem_id)
+          .eq("user_id", userId)
+          .single();
+        if (
+          falha ||
+          !ordemAtual ||
+          ordemAtual.revisao !== reserved.ordem_revisao ||
+          !["Pronta", "Entregue"].includes(ordemAtual.status) ||
+          reserved.status === "enviando" ||
+          reserved.erro_codigo === "NETWORK" ||
+          (reserved.tentativas > 0 && !reserved.id_dps)
+        )
+          return jsonError(
+            409,
+            "revisao",
+            "Confira a ordem e o histórico fiscal antes de continuar.",
+          );
         const attemptAt = new Date().toISOString();
-        await supabaseAdmin
+        const { data: claim, error: claimError } = await supabaseAdmin
           .from("documentos_fiscais")
           .update({
             status: "enviando",
@@ -300,7 +364,17 @@ export const Route = createFileRoute("/api/nfse/emit")({
             erro_mensagem: null,
           })
           .eq("id", reserved.id)
-          .eq("user_id", userId);
+          .eq("user_id", userId)
+          .eq("status", reserved.status)
+          .eq("tentativas", reserved.tentativas)
+          .select("id")
+          .single();
+        if (claimError || !claim)
+          return jsonError(
+            409,
+            "em_processamento",
+            "Outra tentativa está em andamento. Atualize o histórico.",
+          );
 
         try {
           const result = await postSignedDps({
@@ -358,7 +432,7 @@ export const Route = createFileRoute("/api/nfse/emit")({
               status: "pronto",
               erro_codigo: "NETWORK",
               erro_mensagem:
-                "Falha de rede antes da confirmação. A próxima tentativa consultará a DPS antes de reenviar.",
+                "Falha de rede antes da confirmação. A próxima consulta verificará o resultado sem retransmitir.",
             })
             .eq("id", reserved.id)
             .eq("user_id", userId);

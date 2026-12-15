@@ -33,3 +33,13 @@ unset senha
 ```
 
 Compare a conta, a data, o número das ordens e o caixa com os registros independentes. O comando não sobrescreve arquivos nem importa no banco. Em caso de perda, suspenda lançamentos e valide a restauração em ambiente isolado antes de voltar a operar.
+
+## Conferência fiscal da ordem concluída
+
+A tela de ordens prontas e entregues separa os serviços das peças. O WhatsApp abre um resumo para revisão, sem anexos e sem envio automático. O recibo depende da quitação integral. Para o PDF do recibo, selecione Salvar em PDF na impressão.
+
+O rascunho de NFS-e usa os serviços da ordem e exige cliente vinculado, documento, cidade e UF. Teste apenas com registros fictícios. As peças são exportadas para conferência. Não há transmissão de NF-e ou NFC-e estadual. O histórico mostra o que está registrado no Ritmeia e não sincroniza cancelamentos externos. O XML só fica disponível quando foi retornado pelo emissor e armazenado. Um PDF fiscal depende do emissor. Não use a prévia como documento fiscal.
+
+O envio nacional permanece desativado. A rota aceita somente homologação e exige também NFSE_OFICINA_USER_ID correspondente ao titular do certificado configurado no servidor. Não reutilize esse certificado entre oficinas. Antes de testar a comunicação externa, valide o enquadramento, o emissor competente e o cadastro fiscal com o contador. Em caso de resposta incerta, consulte a tentativa antes de qualquer nova transmissão. Não gere outro rascunho para contornar uma pendência.
+
+Em Financeiro, o relatório mensal separa ordens por conclusão, movimentos por data e documentos por criação, emissão ou atualização. A aba de testes não entra no faturamento. Confira os documentos externos com o emissor e guarde os arquivos oficiais separadamente.

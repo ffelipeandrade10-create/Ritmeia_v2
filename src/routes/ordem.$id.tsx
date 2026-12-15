@@ -5,7 +5,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ComprovanteEntrada } from "@/components/ComprovanteEntrada";
 import { CobrancaAssistida } from "@/components/CobrancaAssistida";
-import { NfsePreparation } from "@/components/NfsePreparation";
+import { Fechamento } from "@/components/Fechamento";
 import { supabase } from "@/integrations/supabase/client";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
@@ -57,18 +57,8 @@ function Detalhe() {
   return <Ficha key={id} id={id} />;
 }
 function Ficha({ id }: { id: string }) {
-  const [fiscal, habilitar] = useState(false);
   const [sucesso, confirmar] = useState("");
   const [erroEtapa, avisarEtapa] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    void fetch("/api/nfse/status", { signal: c.signal })
-      .then((r) => r.json())
-      .then((d) => habilitar(d.enabled === true))
-      .catch(() => habilitar(false));
-    return () => c.abort();
-  }, []);
-
   useEffect(() => {
     if (sucesso) {
       const t = setTimeout(() => confirmar(""), 3500);
@@ -176,6 +166,7 @@ function Ficha({ id }: { id: string }) {
             </a>
           ))}
         </nav>
+        {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <Recibo ordem={ordem} />
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />
 
@@ -489,15 +480,6 @@ function Ficha({ id }: { id: string }) {
             </div>
           ) : null}
         </section>
-
-        {fiscal && (
-          <details className="bg-card border rounded-xl">
-            <summary className="cursor-pointer p-4 font-semibold">
-              Nota fiscal de serviço (NFS-e)
-            </summary>
-            <NfsePreparation ordem={ordem} />
-          </details>
-        )}
 
         <section id="pagamentos" className={bloco}>
           <h2 className="font-extrabold text-lg">Receber pagamento</h2>

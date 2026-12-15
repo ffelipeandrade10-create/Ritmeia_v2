@@ -1,3 +1,4 @@
+import { RelatorioFiscal } from "@/components/RelatorioFiscal";
 import { Caixa } from "@/components/Caixa";
 import { extrato, diaLocal, resumo } from "@/lib/caixa";
 import { somarReais } from "@/lib/dinheiro";
@@ -95,6 +96,7 @@ function Financeiro() {
     <AppShell title="Financeiro" subtitle="Recebimentos e valores pendentes">
       <div className="space-y-5">
         <Caixa />
+        <RelatorioFiscal ordens={ordens} />
         <div className={box}>
           <label htmlFor="mes" className="mb-2 block text-sm font-semibold">
             Mês dos recebimentos

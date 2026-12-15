@@ -869,3 +869,89 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await imprimir.click();
   await expect(page.getByText(/Não foi possível confirmar a quitação/)).toBeVisible();
 });
+
+test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir", async ({
+  page,
+}) => {
+  const user = await autenticarTeste(page);
+  const data = new Date().toISOString();
+  const os = {
+    id: "os-mista",
+    numero: "OS-0042",
+    user_id: user.id,
+    cliente: "Ficha QA",
+    tipo_maquina: "Roçadeira",
+    marca: "Stihl",
+    telefone: "35999990000",
+    problema: "Dado interno",
+    status: "Pronta",
+    revisao: 2,
+    criada_em: data,
+    concluida_em: data,
+    itens: [
+      { id: "i1", tipo: "Mão de obra", descricao: "Troca do carburador", valor: 150 },
+      { id: "i2", tipo: "Peça", descricao: "Carburador", valor: 230 },
+    ],
+    historico: [],
+    pagamentos: [],
+  };
+  let transmitiu = false;
+  let historico = false;
+  await page.route("**/api/nfse/emit", (r) => {
+    transmitiu = true;
+    return r.abort();
+  });
+  await page.route("https://example.supabase.co/**", (r) => {
+    const parte = new URL(r.request().url()).pathname.split("/").pop();
+    const docs = historico
+      ? [
+          {
+            id: "doc-qa",
+            user_id: user.id,
+            ordem_id: os.id,
+            criado_em: data,
+            atualizado_em: data,
+            emitido_em: data,
+            ambiente: "homologacao",
+            status: "emitido",
+            valor_servicos: 150,
+            xml_nfse: "<teste/>",
+          },
+        ]
+      : [];
+    const rows = parte === "ordens" ? [os] : parte === "documentos_fiscais" ? docs : [];
+    return r.fulfill({
+      json: rows,
+      headers: {
+        "Content-Range": rows.length ? "0-0/1" : "*/0",
+        "Access-Control-Expose-Headers": "Content-Range",
+      },
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/ordem/os-mista");
+  const url = new URL(
+    (await page.getByRole("link", { name: "Enviar resumo pelo WhatsApp" }).getAttribute("href"))!,
+  );
+  expect(url.pathname).toBe("/5535999990000");
+  expect(url.searchParams.get("text")).toContain("380,00");
+  expect(url.searchParams.get("text")).not.toContain("Dado interno");
+  await page.getByText("Preparar nota fiscal").click();
+  await expect(page.getByText(/Serviços · R/)).toContainText("150,00");
+  await expect(page.getByText(/Peças · R/)).toContainText("230,00");
+  await expect(page.getByText("Salvar rascunho de NFS-e")).toBeVisible();
+  historico = true;
+  await page.getByText("Atualizar histórico fiscal").click();
+  await expect(page.getByText("Salvar rascunho de NFS-e")).toHaveCount(0);
+  const xml = page.waitForEvent("download");
+  await page.getByText("Baixar XML").click();
+  expect((await xml).suggestedFilename()).toBe("TESTE-NFSe-doc-qa.xml");
+  await page.getByText("Como cancelar").click();
+  await expect(page.getByText(/O estorno no caixa/)).toBeVisible();
+  await page.goto("/financeiro");
+  await page.getByText("Relatório mensal para o contador").click();
+  const excel = page.waitForEvent("download");
+  await page.getByText("Baixar relatório mensal").click();
+  expect((await excel).suggestedFilename()).toMatch(/conferencia-.*xlsx/);
+  expect(transmitiu).toBe(false);
+});

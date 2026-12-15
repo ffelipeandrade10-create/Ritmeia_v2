@@ -1,182 +1,230 @@
-import { useEffect, useState } from "react";
-import { FileText, ShieldCheck } from "lucide-react";
-import {
-  listarDocumentosDaOrdem,
-  prepararNfse,
-  resumoTomador,
-  type DocumentoFiscal,
-} from "@/lib/nfse-store";
-import { moeda, type Ordem } from "@/lib/oficina-store";
+import { useState, useEffect } from "react";
+import { listarDocumentosDaOrdem, prepararNfse, type DocumentoFiscal } from "@/lib/nfse-store";
 import { carregarNfseReadiness, emitirNfseRemota, type NfseReadiness } from "@/lib/nfse-client";
+import { moeda, type Ordem } from "@/lib/oficina-store";
+import { baixar, separar } from "@/lib/fechamento";
 
+function Documento({ d }: { d: DocumentoFiscal }) {
+  const oficial = d.ambiente === "producao";
+  const emitida = d.status === "emitido";
+  const [orientar, mostrar] = useState(false);
+  const [msg, avisar] = useState("");
+  const pdf =
+    d.pdf_url && /^https:\/\/(?:www\.)?nfse\.gov\.br\//i.test(d.pdf_url) ? d.pdf_url : null;
+  return (
+    <li className="space-y-2 py-3">
+      <p className="font-bold">
+        {oficial ? "Produção" : "Teste"} · {d.numero_nfse ? "NFS-e " + d.numero_nfse : "Serviço"} ·{" "}
+        {moeda(Number(d.valor_servicos))}
+      </p>
+      <p>
+        {new Date(d.emitido_em || d.criado_em).toLocaleDateString("pt-BR", {
+          timeZone: "America/Sao_Paulo",
+        })}{" "}
+        · {d.status === "cancelado" && !d.emitido_em ? "rascunho substituído" : d.status}
+      </p>
+      {d.chave_acesso && <p className="break-all">Chave de acesso: {d.chave_acesso}</p>}
+      {(emitida || d.emitido_em) && (
+        <div className="flex flex-wrap items-center gap-3 text-accent font-bold">
+          {d.xml_nfse && (
+            <button
+              onClick={() =>
+                baixar(
+                  (oficial ? "NFSe-" : "TESTE-NFSe-") + d.id + ".xml",
+                  new Blob([d.xml_nfse!], { type: "application/xml" }),
+                )
+              }
+            >
+              Baixar XML
+            </button>
+          )}
+          {pdf ? (
+            <a href={pdf} rel="noreferrer" target="_blank">
+              Abrir PDF do emissor
+            </a>
+          ) : oficial && d.chave_acesso ? (
+            <a href="https://www.nfse.gov.br/consultapublica" target="_blank" rel="noreferrer">
+              Consultar DANFSe no portal
+            </a>
+          ) : null}
+          {emitida && <button onClick={() => mostrar(!orientar)}>Como cancelar</button>}
+        </div>
+      )}
+      {orientar && (
+        <div className="text-sm space-y-2">
+          <p>
+            O estorno no caixa não cancela a nota. Confirme o prazo e o motivo com o contador.
+            Solicite o cancelamento no emissor de origem e guarde o protocolo. Este painel não
+            transmite o pedido nem confirma cancelamentos externos.
+          </p>
+          {oficial && d.provedor === "nacional" && (
+            <a
+              className="underline"
+              href="https://www.nfse.gov.br/EmissorNacional/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Abrir emissor nacional
+            </a>
+          )}
+          <button
+            className="block font-semibold"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(
+                  [oficial ? "NFS-e" : "Teste NFS-e", d.numero_nfse, d.chave_acesso, d.protocolo]
+                    .filter(Boolean)
+                    .join(" · "),
+                );
+                avisar("Referências copiadas.");
+              } catch {
+                avisar("Copie os dados acima manualmente.");
+              }
+            }}
+          >
+            Copiar referências
+          </button>
+          {msg}
+        </div>
+      )}
+    </li>
+  );
+}
 export function NfsePreparation({ ordem }: { ordem: Ordem }) {
-  const [documentos, setDocumentos] = useState<DocumentoFiscal[]>([]);
-  const [carregando, setCarregando] = useState(true);
-  const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState("");
-  const [requisicaoId, setRequisicaoId] = useState(() => crypto.randomUUID());
-  const [readiness, setReadiness] = useState<NfseReadiness | null>(null);
-
+  const [docs, guardar] = useState<DocumentoFiscal[]>([]);
+  const [config, definir] = useState<NfseReadiness | null>(null);
+  const [estado, mudar] = useState<"lendo" | "ok" | "erro">("lendo");
+  const [erro, avisar] = useState("");
+  const [ocupado, ocupar] = useState(false);
+  const [versao, atualizar] = useState(0);
   useEffect(() => {
     let ativo = true;
-    void carregarNfseReadiness()
-      .then((status) => {
-        if (ativo) setReadiness(status);
+    mudar("lendo");
+    void Promise.all([listarDocumentosDaOrdem(ordem.id), carregarNfseReadiness().catch(() => null)])
+      .then(([lista, c]) => {
+        if (ativo) {
+          guardar(lista);
+          definir(c);
+          mudar("ok");
+        }
       })
       .catch(() => {
-        if (ativo) setReadiness(null);
+        if (ativo) mudar("erro");
       });
-
-    void listarDocumentosDaOrdem(ordem.id)
-      .then((data) => {
-        if (ativo) setDocumentos(data);
-      })
-      .catch((error: unknown) => {
-        if (ativo) setErro(error instanceof Error ? error.message : "Falha ao carregar NFS-e.");
-      })
-      .finally(() => {
-        if (ativo) setCarregando(false);
-      });
-
     return () => {
       ativo = false;
     };
-  }, [ordem.id]);
-
-  const atual = documentos.find((documento) => documento.status !== "cancelado");
-  const desatualizado = Boolean(
-    atual &&
-    (atual.status === "rascunho" || atual.status === "pronto") &&
-    Number(atual.ordem_revisao) !== ordem.revisao,
+  }, [ordem.id, versao]);
+  const atual = docs.find((d) => d.status !== "cancelado" && d.ambiente === "homologacao");
+  const diferente = atual && atual.ordem_revisao !== ordem.revisao;
+  const pronto = config?.ready && config.ambiente === "homologacao";
+  const bloqueado = docs.some(
+    (d) => d.status === "emitido" || (d.status === "enviando" && d.id !== atual?.id),
   );
-
-  async function preparar() {
-    if (ocupado) return;
-    setOcupado(true);
-    setErro("");
+  const consulta = atual?.status === "enviando" || atual?.erro_codigo === "NETWORK";
+  async function agir(enviar: boolean) {
+    if (ocupado || bloqueado || estado !== "ok") return;
+    if (
+      enviar &&
+      (!pronto ||
+        !atual ||
+        (diferente && !consulta) ||
+        !window.confirm(
+          consulta
+            ? "Consultar a tentativa anterior sem retransmitir?"
+            : "Transmitir uma NFS-e de teste de " +
+                moeda(atual.valor_servicos) +
+                "? As peças ficam fora desta transmissão.",
+        ))
+    )
+      return;
+    ocupar(true);
+    avisar("");
     try {
-      const documento = await prepararNfse(ordem.id, requisicaoId);
-      setDocumentos((lista) => [documento, ...lista.filter((item) => item.id !== documento.id)]);
-      setRequisicaoId(crypto.randomUUID());
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível preparar a NFS-e.");
+      if (enviar && atual) await emitirNfseRemota(atual.id);
+      else await prepararNfse(ordem.id, crypto.randomUUID());
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : "Confira o histórico antes de tentar de novo.");
     } finally {
-      setOcupado(false);
+      mudar("lendo");
+      atualizar((n) => n + 1);
+      ocupar(false);
     }
   }
-
-  async function emitir(documento: DocumentoFiscal) {
-    if (ocupado || !readiness?.ready) return;
-    setOcupado(true);
-    setErro("");
-    try {
-      await emitirNfseRemota(documento.id);
-      const atualizados = await listarDocumentosDaOrdem(ordem.id);
-      setDocumentos(atualizados);
-    } catch (error) {
-      setErro(error instanceof Error ? error.message : "Não foi possível emitir a NFS-e.");
-    } finally {
-      setOcupado(false);
-    }
-  }
-
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary">
-          <FileText className="h-5 w-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">Fiscal</p>
-          <h2 className="mt-1 font-extrabold tracking-tight">NFS-e</h2>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            A Ritmeia prepara e congela os dados da nota. A transmissão real será liberada somente
-            depois da configuração fiscal da oficina e do provedor correto.
-          </p>
-        </div>
-      </div>
-
-      {carregando ? (
-        <p role="status" className="mt-4 text-sm text-muted-foreground">
-          Verificando preparação fiscal...
-        </p>
-      ) : atual ? (
-        <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-bold">Rascunho fiscal preparado</p>
-              <p className="text-xs text-muted-foreground">{resumoTomador(atual)}</p>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>Serviços: {moeda(Number(atual.valor_servicos))}</span>
-                <span>Peças separadas: {moeda(Number(atual.valor_pecas))}</span>
-              </div>
-            </div>
-            <span className="rounded-full bg-warning/15 px-2.5 py-1 text-xs font-bold text-warning-foreground">
-              Homologação
-            </span>
-          </div>
-          {desatualizado ? (
-            <div className="mt-3 rounded-xl border border-warning/35 bg-warning/10 p-3">
-              <p className="text-xs font-bold text-warning-foreground">
-                A OS mudou depois que este rascunho foi preparado.
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Atualize o rascunho antes de qualquer emissão para congelar os valores atuais.
-              </p>
-              <button
-                type="button"
-                onClick={() => void preparar()}
-                disabled={ocupado}
-                className="mt-3 min-h-11 w-full rounded-xl bg-accent px-4 text-sm font-bold text-accent-foreground disabled:opacity-50"
-              >
-                {ocupado ? "Atualizando..." : "Atualizar rascunho fiscal"}
-              </button>
-            </div>
-          ) : null}
-          <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-            Os dados deste rascunho ficam preservados mesmo se o cadastro do cliente mudar depois.
-            Peças ficam separadas da mão de obra para a regra fiscal correta ser aplicada pelo
-            emissor configurado.
-          </p>
-          <button
-            type="button"
-            disabled={ocupado || desatualizado || !readiness?.ready || atual.status === "emitido"}
-            onClick={() => void emitir(atual)}
-            className="mt-4 min-h-11 w-full rounded-xl border border-input px-4 text-sm font-bold text-foreground disabled:text-muted-foreground disabled:opacity-60"
-          >
-            {atual.status === "emitido"
-              ? "NFS-e emitida"
-              : desatualizado
-                ? "Emitir NFS-e — atualize o rascunho primeiro"
-                : readiness?.ready
-                  ? ocupado
-                    ? "Emitindo NFS-e..."
-                    : "Emitir NFS-e"
-                  : "Emitir NFS-e — aguardando configuração fiscal"}
-          </button>
-          {atual.chave_acesso ? (
-            <p className="mt-2 break-all text-xs text-muted-foreground">
-              Chave de acesso: {atual.chave_acesso}
-            </p>
-          ) : null}
-        </div>
+    <div className="space-y-2 text-sm">
+      {estado === "lendo" ? (
+        <p role="status">Consultando histórico…</p>
+      ) : estado === "erro" ? (
+        <p role="alert">Histórico indisponível. Emissão bloqueada.</p>
       ) : (
-        <button
-          type="button"
-          onClick={() => void preparar()}
-          disabled={ocupado}
-          className="mt-4 min-h-12 w-full rounded-xl bg-accent px-4 font-bold text-accent-foreground disabled:opacity-50"
-        >
-          {ocupado ? "Preparando dados fiscais..." : "Preparar NFS-e"}
-        </button>
+        <>
+          {separar(ordem).servicos > 0 && (
+            <>
+              {!pronto && (
+                <p>
+                  Emissão de NFS-e desativada. Faltam a validação fiscal da oficina e a configuração
+                  do emissor. Use apenas cadastros fictícios para testar o rascunho.
+                </p>
+              )}
+              {bloqueado ? (
+                <p>
+                  Já existe uma nota emitida ou em processamento. Confira o histórico antes de
+                  continuar.
+                </p>
+              ) : !atual || (diferente && !consulta) ? (
+                atual?.tentativas ? (
+                  <p>
+                    Já houve uma tentativa com outra versão da ordem. Consulte o emissor antes de
+                    alterar o documento.
+                  </p>
+                ) : (
+                  <button
+                    className="rounded-lg border font-bold w-full"
+                    disabled={ocupado}
+                    onClick={() => agir(false)}
+                  >
+                    {atual ? "Atualizar rascunho de teste" : "Salvar rascunho de NFS-e"}
+                  </button>
+                )
+              ) : (
+                <button
+                  disabled={!pronto || ocupado}
+                  className="w-full font-bold rounded-lg border disabled:opacity-60"
+                  onClick={() => agir(true)}
+                >
+                  {consulta ? "Consultar tentativa anterior" : "Emitir NFS-e de teste"}
+                </button>
+              )}
+            </>
+          )}
+          {docs.length > 0 && (
+            <>
+              <h3 className="font-bold">Histórico de NFS-e</h3>
+              <ul className="divide-y">
+                {docs.map((d) => (
+                  <Documento key={d.id} d={d} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       )}
-
-      {erro ? (
-        <p role="alert" className="mt-3 rounded-xl bg-destructive/5 p-3 text-sm text-destructive">
+      {erro && (
+        <p role="alert" className="text-destructive">
           {erro}
         </p>
-      ) : null}
-    </section>
+      )}
+      <button
+        disabled={ocupado || estado === "lendo"}
+        onClick={() => {
+          avisar("");
+          atualizar((n) => n + 1);
+        }}
+        className="text-accent font-bold"
+      >
+        Atualizar histórico fiscal
+      </button>
+    </div>
   );
 }

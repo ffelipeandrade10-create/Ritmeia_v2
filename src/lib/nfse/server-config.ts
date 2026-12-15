@@ -136,7 +136,10 @@ export function nfsePublicReadiness() {
     ambiente: config.ambiente,
     enabled: config.enabled,
     supported: config.supported,
-    ready: config.ready,
+    ready:
+      config.ready &&
+      config.ambiente === "homologacao" &&
+      Boolean(process.env["NFSE_OFICINA_USER_ID"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]),
     missing: config.missing,
     invalid: config.invalid,
     productionBlocked: config.productionBlocked,
