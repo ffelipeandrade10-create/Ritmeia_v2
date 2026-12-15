@@ -112,6 +112,10 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
         });
       }
     } else if (url.pathname === "/rest/v1/equipamentos") {
+      if (route.request().method() === "PATCH") {
+        await route.fulfill({ status: 400, json: { message: "Erro de teste" } });
+        return;
+      }
       if (route.request().method() === "POST") {
         const posted = JSON.parse(route.request().postData() ?? "{}");
         if (!falhouMaquina) {
@@ -390,11 +394,22 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(itens).toContainText("R$ 60,00");
   await expect(itens).toContainText("R$ 40,00");
 
+  const lixeira = itens.getByRole("button", { name: "Remover Ajuste de cadastro fiscal" });
+  page.once("dialog", (d) => void d.dismiss());
+  await lixeira.click();
+  await expect(lixeira).toBeVisible();
+  page.once("dialog", (d) => void d.accept());
+  await lixeira.click();
+  await expect(page.getByText(/Item removido: Ajuste de cadastro fiscal/)).toBeVisible();
+  await expect(lixeira).toHaveCount(0);
   await itens.getByText("Já enviei: aguardar resposta").click();
   page.once("dialog", (d) => void d.accept());
   await itens.getByText("Cliente aprovou o orçamento").click();
   await page.getByText("Marcar como pronta").click();
   const entregar = page.getByRole("button", { name: "Entregar máquina" });
+  await expect(entregar).toBeVisible();
+  const conclusao = saved?.concluida_em;
+  expect(conclusao).toBeTruthy();
   let pergunta = "";
   page.once("dialog", (d) => {
     pergunta = d.message();
@@ -408,6 +423,18 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   page.once("dialog", (d) => void d.accept());
   await page.getByText("Desfazer entrega").click();
   await expect(entregar).toBeVisible();
+  expect(saved?.concluida_em).toBe(conclusao);
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const texto = page.getByLabel("Problema relatado");
+  await texto.fill("Texto ainda em edição");
+  if (saved) {
+    saved.revisao = Number(saved.revisao) + 1;
+    saved.problema = "Atualizado em outro aparelho";
+  }
+  await page.getByText("Salvar alterações").click();
+  await expect(page.getByText(/A ordem mudou depois/)).toBeVisible();
+  expect(saved?.problema).toBe("Atualizado em outro aparelho");
+  await expect(texto).toHaveValue("Texto ainda em edição");
   await page.getByRole("link", { name: "Financeiro" }).first().click();
   await expect(page.getByText("Recebido no mês")).toBeVisible();
   await expect(page.getByText("R$ 60,00").first()).toBeVisible();
@@ -427,6 +454,13 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(page.getByText("Motosserra").first()).toBeVisible();
   await expect(page.getByText("OS-0001").first()).toBeVisible();
 
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  const apelido = page.getByLabel("Apelido da máquina");
+  await apelido.fill("Modelo em edição");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Salvar máquina" }).click();
+  await expect(page.getByRole("button", { name: "Salvar máquina" })).toBeEnabled();
+  await expect(apelido).toHaveValue("Modelo em edição");
   await page.getByRole("link", { name: "Nova entrada para este cliente" }).click();
   await expect(page.getByText("Cadastro salvo")).toBeVisible();
   await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de");

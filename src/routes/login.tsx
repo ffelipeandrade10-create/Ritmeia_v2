@@ -44,6 +44,9 @@ function Login() {
         setMsg("O navegador não guardou o convite. Cole o código na tela Equipe.");
       }
     }
+    // O Supabase pode emitir INITIAL_SESSION antes de PASSWORD_RECOVERY.
+    const retornoDeSenha =
+      new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
     let trocando = false;
     const { data } = supabase.auth.onAuthStateChange((evento, session) => {
       if (active && evento === "PASSWORD_RECOVERY" && session) {
@@ -53,7 +56,7 @@ function Login() {
         recuperar("trocar");
         return;
       }
-      if (trocando) return;
+      if (trocando || (retornoDeSenha && evento === "INITIAL_SESSION")) return;
       if (active && session) {
         active = false;
         let destino = next;
