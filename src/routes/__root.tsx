@@ -1,3 +1,5 @@
+import { OficinaCompartilhada } from "@/components/AppShell";
+import { useRouterState } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Outlet,
@@ -125,12 +127,24 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const oficina = useRouterState({
+    select: (s) =>
+      /^\/(?:$|(?:nova|ordens|ordem|agenda|clientes|cliente|estoque|equipe|financeiro)(?:\/|$))/.test(
+        s.location.pathname,
+      ),
+  });
 
   return (
     <QueryClientProvider client={queryClient}>
       <PwaRegistration />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      {oficina ? (
+        <OficinaCompartilhada>
+          <Outlet />
+        </OficinaCompartilhada>
+      ) : (
+        <Outlet />
+      )}
     </QueryClientProvider>
   );
 }

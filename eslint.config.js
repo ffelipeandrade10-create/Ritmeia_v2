@@ -36,18 +36,5 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
-  // The shared UI primitives intentionally export components alongside variant/context helpers.
-  // This Fast Refresh heuristic is not applicable to these generated design-system modules.
-  {
-    files: [
-      "src/components/ui/badge.tsx",
-      "src/components/ui/button.tsx",
-      "src/components/ui/form.tsx",
-      "src/components/ui/navigation-menu.tsx",
-      "src/components/ui/sidebar.tsx",
-      "src/components/ui/toggle.tsx",
-    ],
-    rules: { "react-refresh/only-export-components": "off" },
-  },
   eslintPluginPrettier,
 );

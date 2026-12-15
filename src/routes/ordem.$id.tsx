@@ -299,9 +299,7 @@ function Ficha({ id }: { id: string }) {
           </p>
         ) : null}
         <section id="itens" className={bloco}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Serviço
-          </p>
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">Serviço</p>
           <h2 className="mb-3 mt-1 font-extrabold tracking-tight">Peças e mão de obra</h2>
           <div className="space-y-2">
             {ordem.itens.map((i) => (
@@ -578,7 +576,7 @@ function Ficha({ id }: { id: string }) {
         </details>
 
         <section className={bloco}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
             Linha do tempo
           </p>
           <h2 className="mb-3 mt-1 font-extrabold tracking-tight">Histórico automático</h2>

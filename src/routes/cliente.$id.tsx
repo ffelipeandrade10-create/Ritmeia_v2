@@ -92,7 +92,7 @@ function ClienteDetalhe() {
         <section className={bloco}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
                 Cadastro
               </p>
               <h2 className="mt-1 text-lg font-extrabold tracking-tight">Dados do cliente</h2>
@@ -232,7 +232,7 @@ function ClienteDetalhe() {
         <section className={bloco}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
                 Máquinas
               </p>
               <h2 className="mt-1 text-lg font-extrabold tracking-tight">
@@ -281,7 +281,7 @@ function ClienteDetalhe() {
         </section>
 
         <section className={bloco}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
             Histórico
           </p>
           <h2 className="mt-1 text-lg font-extrabold tracking-tight">

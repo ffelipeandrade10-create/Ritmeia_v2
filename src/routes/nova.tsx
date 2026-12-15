@@ -60,6 +60,7 @@ function novoRascunho() {
     clienteRequisicaoId: crypto.randomUUID(),
     equipamentoRequisicaoId: crypto.randomUUID(),
     ordemCriadaId: "" as string | undefined,
+    divergente: false,
   };
 }
 function abrirRascunho(chave: string) {
@@ -131,6 +132,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   const [equipamentoRequisicaoId, setEquipamentoRequisicaoId] = useState(
     inicial.equipamentoRequisicaoId,
   );
+  const [divergente, setDivergente] = useState(!!inicial.divergente);
   const [ordemCriadaId, setOrdemCriadaId] = useState(inicial.ordemCriadaId ?? "");
   const [clienteId, setClienteId] = useState(inicial.clienteId);
   const [equipamentoId, setEquipamentoId] = useState(inicial.equipamentoId);
@@ -157,6 +159,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           clienteRequisicaoId,
           equipamentoRequisicaoId,
           ordemCriadaId,
+          divergente,
         }),
       );
     } catch {
@@ -174,6 +177,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
     clienteRequisicaoId,
     equipamentoRequisicaoId,
     ordemCriadaId,
+    divergente,
   ]);
 
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
@@ -283,7 +287,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
       document.getElementById("busca-cliente")?.focus();
       return;
     }
-    if (salvando || preparando) return;
+    if (divergente || salvando || preparando) return;
     setSalvando(true);
     setErro("");
     try {
@@ -354,10 +358,12 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           nova.cliente !== f.cliente.trim() ||
           nova.tipoMaquina !== f.tipoMaquina.trim() ||
           nova.problema !== f.problema.trim()
-        )
+        ) {
+          setDivergente(true);
           throw new Error(
             `Esta entrada já tinha sido salva como ${nova.numero}. Abra a ordem para corrigir os dados.`,
           );
+        }
       }
       await salvarEntrada(ordemId, { acessorios: f.acessorios.trim(), fotos });
       concluido.current = true;
@@ -714,11 +720,18 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
       </p>
       {ordemCriadaId ? (
         <div className="rounded-xl bg-warning/20 p-4 text-sm">
-          <p>
-            A ordem já foi criada. Este botão agora salva só as fotos e os acessórios. Outras
-            correções devem ser feitas na própria ordem. Para começar outra entrada, toque em
-            Descartar rascunho.
-          </p>
+          {divergente ? (
+            <p>
+              Os dados salvos são diferentes deste rascunho. Abra a ordem para conferir e
+              complementar as fotos.
+            </p>
+          ) : (
+            <p>
+              A ordem já foi criada. Este botão agora salva só as fotos e os acessórios. Outras
+              correções devem ser feitas na própria ordem. Para começar outra entrada, toque em
+              Descartar rascunho.
+            </p>
+          )}
           <Link
             to="/ordem/$id"
             params={{ id: ordemCriadaId }}
@@ -736,7 +749,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
       <button
         type="submit"
-        disabled={salvando || preparando}
+        disabled={divergente || salvando || preparando}
         className="min-h-14 w-full rounded-2xl bg-accent px-4 py-4 text-base font-extrabold text-accent-foreground shadow-sm disabled:opacity-50 active:opacity-90"
       >
         {salvando

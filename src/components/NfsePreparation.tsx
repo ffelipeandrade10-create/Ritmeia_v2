@@ -87,9 +87,7 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
           <FileText className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Fiscal
-          </p>
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">Fiscal</p>
           <h2 className="mt-1 font-extrabold tracking-tight">NFS-e</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             A Ritmeia prepara e congela os dados da nota. A transmissão real será liberada somente

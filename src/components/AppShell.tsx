@@ -13,7 +13,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { loadOrdens, limparOrdens, selecionarUsuario } from "@/lib/oficina-store";
 import { loadClientes, limparClientes, selecionarUsuarioClientes } from "@/lib/clientes-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,26 +32,12 @@ const atalhos = [
   { to: "/estoque", label: "Estoque e custos", icon: Boxes },
   { to: "/equipe", label: "Equipe", icon: UsersRound },
 ] as const;
-let dadosRecentes: { dono: string; hora: number } | undefined;
-async function atualizar(dono: string) {
-  await Promise.all([loadOrdens(), loadClientes()]);
-  dadosRecentes = { dono, hora: Date.now() };
-}
 function irParaLogin() {
   const next = window.location.pathname + window.location.search;
   window.location.href = "/login?next=" + encodeURIComponent(next);
 }
 
-export function AppShell({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle?: string;
-  children: ReactNode;
-}) {
-  const menu = useRef<HTMLDialogElement>(null);
+function useDadosDaOficina() {
   const [pronto, setPronto] = useState(false);
   const [erroCarga, setErroCarga] = useState("");
   const [carregando, setCarregando] = useState(false);
@@ -70,15 +56,10 @@ export function AppShell({
           return;
         }
         if (!ativo) return;
-        const mudou = selecionarUsuario(data.session.user.id);
+        selecionarUsuario(data.session.user.id);
         selecionarUsuarioClientes(data.session.user.id);
         setPronto(true);
-        if (
-          mudou ||
-          dadosRecentes?.dono !== data.session.user.id ||
-          Date.now() - dadosRecentes.hora > 30000
-        )
-          await atualizar(data.session.user.id);
+        await Promise.all([loadOrdens(), loadClientes()]);
       } catch (error) {
         if (ativo)
           setErroCarga(error instanceof Error ? error.message : "Falha ao carregar ordens.");
@@ -95,7 +76,7 @@ export function AppShell({
         } catch {
           /* Storage may be disabled. */
         }
-        dadosRecentes = undefined;
+
         limparOrdens();
         limparClientes();
         irParaLogin();
@@ -103,7 +84,6 @@ export function AppShell({
         const mudouOrdens = selecionarUsuario(session.user.id);
         const mudouClientes = selecionarUsuarioClientes(session.user.id);
         if (mudouOrdens || mudouClientes) {
-          dadosRecentes = undefined;
           setPronto(false);
           setTentativa((n) => n + 1);
         }
@@ -148,6 +128,27 @@ export function AppShell({
     };
   }, [pronto]);
 
+  return { pronto, erroCarga, carregando, avisoAtualizacao, setAvisoAtualizacao, setTentativa };
+}
+const Dados = createContext<ReturnType<typeof useDadosDaOficina> | null>(null);
+export function OficinaCompartilhada({ children }: { children: ReactNode }) {
+  const estado = useDadosDaOficina();
+  return <Dados.Provider value={estado}>{children}</Dados.Provider>;
+}
+export function AppShell({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
+  const menu = useRef<HTMLDialogElement>(null);
+  const estado = useContext(Dados);
+  if (!estado) throw Error("Tela fora da área da oficina");
+  const { pronto, erroCarga, carregando, avisoAtualizacao, setAvisoAtualizacao, setTentativa } =
+    estado;
   const sair = () => supabase.auth.signOut();
 
   return (
@@ -166,7 +167,7 @@ export function AppShell({
         >
           <RitmeiaBrand />
         </Link>
-        <p className="mb-2 mt-4 px-4 text-[11px] font-bold uppercase tracking-[0.15em] text-sidebar-foreground/50">
+        <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/50">
           Área de trabalho
         </p>
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
@@ -207,7 +208,7 @@ export function AppShell({
               <RitmeiaSymbol className="h-7 w-7" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-accent md:hidden">
+              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-accent md:hidden">
                 Ritmeia
               </p>
               <h1 className="truncate text-lg font-extrabold tracking-tight text-foreground sm:text-xl md:text-2xl">
@@ -334,7 +335,7 @@ export function AppShell({
             key={n.to}
             to={n.to}
             activeOptions={{ exact: n.to === "/" }}
-            className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[11px] font-semibold text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring data-[status=active]:bg-secondary data-[status=active]:text-accent"
+            className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-xs font-semibold text-muted-foreground transition-colors focus-visible:outline-2 focus-visible:outline-ring data-[status=active]:bg-secondary data-[status=active]:text-accent"
           >
             <n.icon className="h-[22px] w-[22px]" strokeWidth={1.9} />
             {n.label}

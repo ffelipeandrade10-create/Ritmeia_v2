@@ -128,7 +128,7 @@ function Financeiro() {
           Ver quem falta pagar
         </a>
         <section className={box}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
             Cobranças
           </p>
           <h2 className="mt-1 font-extrabold tracking-tight">Cobranças e avisos de pagamento</h2>
@@ -195,9 +195,7 @@ function Financeiro() {
           </div>
         </section>
         <section className={box}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Resumo
-          </p>
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">Resumo</p>
           <h2 className="mb-4 mt-1 font-extrabold tracking-tight">
             Recebido por forma de pagamento
           </h2>
@@ -219,7 +217,7 @@ function Financeiro() {
           </div>
         </section>
         <section id="saldos" className={box + " scroll-mt-32"}>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+          <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
             Pendências
           </p>
           <h2 className="mb-3 mt-1 font-extrabold tracking-tight">

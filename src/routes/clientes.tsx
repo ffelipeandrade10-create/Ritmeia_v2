@@ -105,7 +105,7 @@ function Clientes() {
             onSubmit={salvar}
             className="rounded-2xl border border-accent/25 bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5"
           >
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
+            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-accent">
               Primeiro cadastro
             </p>
             <h2 className="mt-1 text-lg font-extrabold tracking-tight">Novo cliente</h2>
