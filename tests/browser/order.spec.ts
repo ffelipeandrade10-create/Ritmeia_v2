@@ -290,7 +290,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
 
   await page.getByRole("link", { name: "Nova entrada" }).first().click();
   await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Teste anterior");
-  await page.locator("form select").selectOption("Motosserra");
+  await page.getByLabel("Tipo de máquina *").selectOption("Motosserra");
   await page.locator('textarea[placeholder="O que o cliente relatou"]').fill("Motor não liga");
   await page.getByText("Fotos e acessórios", { exact: true }).click();
   await page.getByLabel("Acessórios entregues").fill("Lâmina e cinto");
