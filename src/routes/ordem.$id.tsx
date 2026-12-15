@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
   usarPeca,
+  estornarPagamento,
   orcamentoVigente,
   adicionarItem,
   alterarStatus,
@@ -56,6 +57,7 @@ function Detalhe() {
 }
 function Ficha({ id }: { id: string }) {
   const [fiscal, habilitar] = useState(false);
+  const [sucesso, confirmar] = useState("");
   const [erroEtapa, avisarEtapa] = useState("");
   useEffect(() => {
     const c = new AbortController();
@@ -66,6 +68,13 @@ function Ficha({ id }: { id: string }) {
     return () => c.abort();
   }, []);
 
+  useEffect(() => {
+    if (sucesso) {
+      const t = setTimeout(() => confirmar(""), 3500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [sucesso]);
   const navigate = useNavigate();
   const ordem = useOrdem(id);
   const cliente = useCliente(ordem?.clienteId ?? "");
@@ -81,6 +90,7 @@ function Ficha({ id }: { id: string }) {
     if (salvandoOrdem || salvandoPagamento) return false;
     setSalvandoOrdem(true);
     setErroOrdem("");
+    confirmar("");
     try {
       await acao();
       return true;
@@ -117,8 +127,10 @@ function Ficha({ id }: { id: string }) {
           : "";
     if (pergunta && !window.confirm(pergunta)) return;
     avisarEtapa("");
+    confirmar("");
     setSalvandoOrdem(true);
     void alterarStatus(ordem.id, nova, ordem.revisao)
+      .then(() => confirmar("Etapa atualizada."))
       .catch((e) => avisarEtapa(e instanceof Error ? e.message : "Não foi possível mudar a etapa."))
       .finally(() => setSalvandoOrdem(false));
   }
@@ -132,6 +144,15 @@ function Ficha({ id }: { id: string }) {
   return (
     <AppShell title={`${ordem.numero} · ${ordem.cliente}`} subtitle={ordem.tipoMaquina}>
       <div className="mx-auto max-w-2xl space-y-4">
+        {sucesso && (
+          <p
+            role="status"
+            className="fixed bottom-24 md:bottom-5 z-30 left-1/2 -translate-x-1/2 bg-primary text-white py-3 px-4 rounded-lg text-sm max-w-[85vw] w-max"
+            onAnimationEnd={() => confirmar("")}
+          >
+            {sucesso}
+          </p>
+        )}
         <Link
           to="/ordens"
           className="inline-flex items-center gap-1 text-sm font-semibold text-accent"
@@ -242,6 +263,15 @@ function Ficha({ id }: { id: string }) {
               {editando ? "Fechar" : "Editar"}
             </button>
           </div>
+          {ordem.clienteId && ordem.equipamentoId && (
+            <Link
+              className="inline-flex items-center min-h-11 mr-3 text-sm font-bold text-accent"
+              to="/nova"
+              search={{ cliente: ordem.clienteId, maquina: ordem.equipamentoId }}
+            >
+              Nova entrada desta máquina
+            </Link>
+          )}
           {ordem.clienteId ? (
             <Link
               to="/cliente/$id"
@@ -389,7 +419,10 @@ function Ficha({ id }: { id: string }) {
                     valor,
                   }),
                 );
-                if (ok) setItem({ descricao: "", tipo: "Peça", valor: "" });
+                if (ok) {
+                  confirmar("Item adicionado.");
+                  setItem({ descricao: "", tipo: "Peça", valor: "" });
+                }
               }}
               className="w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground"
             >
@@ -414,14 +447,20 @@ function Ficha({ id }: { id: string }) {
           <div id="orcamento" />
           {ordem.itens.length > 0 && !["Pronta", "Entregue"].includes(ordem.status) ? (
             <div className="mt-4 grid gap-2">
-              <a
-                href={linkWhatsApp(telefone, textoOrcamento())}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center rounded-xl border border-input px-3 font-bold"
-              >
-                Enviar orçamento pelo WhatsApp
-              </a>
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer font-semibold py-2">
+                  Ver orçamento antes de enviar
+                </summary>
+                <p className="whitespace-pre-line break-words py-3">{textoOrcamento()}</p>
+                <a
+                  href={linkWhatsApp(telefone, textoOrcamento())}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-input px-3 font-bold"
+                >
+                  Enviar orçamento pelo WhatsApp
+                </a>
+              </details>
               {!orcamentoVigente(ordem) ? (
                 <button
                   type="button"
@@ -466,7 +505,46 @@ function Ficha({ id }: { id: string }) {
                 {p.forma} · {dataHora(p.data)}
               </span>
               <span className="font-semibold">{moeda(p.valor)}</span>
+              <button
+                type="button"
+                disabled={salvandoOrdem || salvandoPagamento}
+                className="text-destructive font-semibold px-2"
+                onClick={async () => {
+                  const motivo = window
+                    .prompt(
+                      "Motivo do estorno de " +
+                        moeda(p.valor) +
+                        " via " +
+                        p.forma +
+                        " (3 a 160 caracteres)",
+                    )
+                    ?.trim();
+                  if (motivo === undefined) return;
+                  if (motivo.length < 3 || motivo.length > 160) {
+                    setErroPagamento("O motivo precisa ter de 3 a 160 caracteres.");
+                    return;
+                  }
+                  if (
+                    !window.confirm(
+                      "Estornar " +
+                        moeda(p.valor) +
+                        " nesta ordem? O saldo será reaberto. Esta ação não devolve dinheiro no banco.",
+                    )
+                  )
+                    return;
+                  setErroPagamento("");
+                  if (await executarAlteracao(() => estornarPagamento(ordem.id, p.id, motivo)))
+                    confirmar("Estorno registrado.");
+                }}
+              >
+                Estornar
+              </button>
             </div>
+          ))}
+          {ordem.estornos?.map((e) => (
+            <p key={e.id} className="text-sm break-words">
+              Estornado · {moeda(e.valor)} · {dataHora(e.quando)} · {e.motivo}
+            </p>
           ))}
           {ordem.pagamentos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>
@@ -530,6 +608,7 @@ function Ficha({ id }: { id: string }) {
                     valor,
                     pgto.forma as "Pix" | "Dinheiro" | "Cartão",
                   );
+                  confirmar("Pagamento registrado.");
                   setPgto({ valor: "", forma: pgto.forma });
                 } catch (error) {
                   setErroPagamento(
@@ -561,7 +640,12 @@ function Ficha({ id }: { id: string }) {
             A exclusão é irreversível. Ordens com pagamentos não podem ser excluídas.
           </p>
           <button
-            disabled={salvandoOrdem || salvandoPagamento || ordem.pagamentos.length > 0}
+            disabled={
+              salvandoOrdem ||
+              salvandoPagamento ||
+              ordem.pagamentos.length > 0 ||
+              !!ordem.estornos?.length
+            }
             className="rounded-xl border border-destructive px-4 py-3 text-sm font-semibold text-destructive disabled:opacity-50"
             onClick={async () => {
               if (!window.confirm("Excluir definitivamente esta ordem de serviço sem pagamentos?"))

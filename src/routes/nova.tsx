@@ -16,8 +16,10 @@ import { fotoDeEntrada, salvarEntrada } from "@/lib/entrada";
 import { criarOrdem, usuarioDaOficina } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/nova")({
-  validateSearch: (s: Record<string, unknown>): { cliente?: string } =>
-    typeof s["cliente"] === "string" ? { cliente: s["cliente"] } : {},
+  validateSearch: (s: Record<string, unknown>): { cliente?: string; maquina?: string } => ({
+    ...(typeof s["cliente"] === "string" ? { cliente: s["cliente"] } : {}),
+    ...(typeof s["maquina"] === "string" ? { maquina: s["maquina"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "Nova entrada — Ritmeia" },
@@ -113,6 +115,9 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   const navigate = useNavigate();
   const clientes = useClientes();
   const pedido = Route.useSearch().cliente;
+  const maquinasSalvas = useEquipamentos();
+  const repeticao = Route.useSearch().maquina;
+  const anterior = maquinasSalvas.find((m) => m.id === repeticao && m.clienteId === pedido);
   const indicado = clientes.find((c) => c.id === pedido);
   const [inicial] = useState(() => {
     const r = abrirRascunho(chave);
@@ -120,8 +125,17 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
     return {
       ...r,
       clienteId: indicado.id,
+      equipamentoId: anterior?.id ?? "",
       buscaCliente: indicado.nome,
-      f: { ...r.f, cliente: indicado.nome, telefone: indicado.telefone ?? "" },
+      f: {
+        ...r.f,
+        cliente: indicado.nome,
+        telefone: indicado.telefone ?? "",
+        tipoMaquina: anterior?.tipo ?? "",
+        marca: anterior?.marca ?? "",
+        modelo: anterior?.modelo ?? "",
+        serie: anterior?.serie ?? "",
+      },
     };
   });
   const equipamentos = useEquipamentos();
@@ -393,12 +407,14 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   return (
     <form onSubmit={salvar} className="mx-auto max-w-2xl space-y-5">
-      {indicado && inicial.clienteId !== indicado.id && (
-        <p role="alert" className="rounded-xl bg-warning/20 p-4">
-          Existe uma entrada em andamento. Termine ou descarte o rascunho antes de começar a entrada
-          de {indicado.nome}.
-        </p>
-      )}
+      {indicado &&
+        (inicial.clienteId !== indicado.id ||
+          (repeticao && inicial.equipamentoId !== repeticao)) && (
+          <p role="alert" className="rounded-xl bg-warning/20 p-4">
+            Existe uma entrada em andamento. Termine ou descarte o rascunho antes de começar a
+            entrada de {indicado.nome}.
+          </p>
+        )}
       <p className="text-sm text-muted-foreground">
         Preencha os campos com <strong>*</strong>. Fotos e acessórios são opcionais e só podem ser
         incluídos na entrada.

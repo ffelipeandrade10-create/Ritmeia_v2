@@ -1,9 +1,8 @@
+import { BuscaBalcao } from "@/components/BuscaBalcao";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  Plus,
   AlertTriangle,
   Wrench,
-  Search,
   PackageCheck,
   ChevronRight,
   ClipboardList,
@@ -100,26 +99,8 @@ function Painel() {
         month: "long",
       })}
     >
-      <section className="mb-5 rounded-3xl border bg-card shadow-sm p-4 sm:p-6">
-        <h2 className="mb-4 text-xl font-extrabold tracking-tight">O que você quer fazer?</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link
-            to="/nova"
-            className="inline-flex items-center gap-3 rounded-2xl bg-accent text-accent-foreground font-bold p-4 hover:opacity-90"
-          >
-            <Plus size={23} />
-            Nova entrada
-            <ChevronRight className="ml-auto" size={18} />
-          </Link>
-          <Link
-            to="/ordens"
-            className="inline-flex items-center gap-3 rounded-2xl bg-secondary font-bold p-4 hover:bg-muted"
-          >
-            <Search size={21} />
-            Buscar uma ordem
-            <ChevronRight className="ml-auto" size={18} />
-          </Link>
-        </div>
+      <section className="mb-4">
+        <BuscaBalcao />
         <div className="flex flex-wrap gap-x-5 mt-2 text-sm font-semibold md:hidden">
           <Link to="/estoque" className="inline-flex items-center min-h-11 gap-2">
             <Boxes size={18} />
@@ -130,7 +111,7 @@ function Painel() {
             Equipe
           </Link>
         </div>
-        <details className="mt-2 text-sm sm:mt-4">
+        <details open={ordens.length === 0} className="text-sm border-l-2 border-accent pl-3 my-2">
           <summary className="cursor-pointer font-bold text-accent py-2">
             Como fazer o primeiro atendimento?
           </summary>
@@ -157,22 +138,29 @@ function Painel() {
       {ordens.length > 0 && (
         <>
           <h2 className="mb-3 font-bold text-lg">Hoje na oficina</h2>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" aria-label="Resumo da oficina">
+          <div
+            className="grid grid-cols-1 sm:grid-cols-5 border-y border-border divide-y sm:divide-y-0 sm:divide-x"
+            aria-label="Resumo da oficina"
+          >
             {cards.map((c) => (
               <Link
                 key={c.etapa}
                 to="/ordens"
                 search={{ etapa: c.etapa }}
-                className="rounded-2xl border bg-card p-3 hover:border-accent sm:p-4"
+                className="flex items-center gap-3 sm:gap-0 sm:block py-2 px-1 hover:bg-secondary sm:p-3"
               >
                 <div className="flex items-center gap-2">
                   <span className={"rounded-xl p-2 " + c.cor}>
                     <c.icon size={18} />
                   </span>
                   <strong className="text-2xl">{c.n}</strong>
-                  <ChevronRight size={16} className="ml-auto text-muted-foreground" />
+                  <ChevronRight
+                    size={16}
+                    className="ml-auto hidden lg:block text-muted-foreground"
+                  />
                 </div>
-                <p className="mt-2 text-sm font-semibold">{c.label}</p>
+                <p className="sm:mt-2 text-sm font-semibold">{c.label}</p>
+                <ChevronRight size={16} className="ml-auto sm:hidden" />
               </Link>
             ))}
           </div>
@@ -191,7 +179,7 @@ function Painel() {
           Ver todas <ChevronRight className="h-4 w-4" />
         </Link>
       </div>
-      <div className="space-y-3">
+      <div className="divide-y bg-card border rounded-lg overflow-hidden">
         {ativas.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-card p-7 text-sm text-muted-foreground">
             <ClipboardList className="mb-3 h-9 w-9 text-muted-foreground/60" />
@@ -204,7 +192,7 @@ function Painel() {
             key={o.id}
             to="/ordem/$id"
             params={{ id: o.id }}
-            className="group block rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(17,29,43,0.025)] transition-colors hover:border-accent/40 hover:bg-secondary/30 active:bg-secondary sm:p-5"
+            className="group block p-4 transition-colors hover:bg-secondary active:bg-secondary"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
@@ -216,7 +204,7 @@ function Painel() {
               </div>
               <StatusBadge status={o.status} />
             </div>
-            <p className="mt-3 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-1 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">
               {o.problema}
             </p>
             {o.prazo ? (

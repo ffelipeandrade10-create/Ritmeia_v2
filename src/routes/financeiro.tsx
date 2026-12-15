@@ -1,3 +1,6 @@
+import { Caixa } from "@/components/Caixa";
+import { extrato, diaLocal, resumo } from "@/lib/caixa";
+import { somarReais } from "@/lib/dinheiro";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,10 +13,7 @@ export const Route = createFileRoute("/financeiro")({
   head: () => ({ meta: [{ title: "Financeiro — Ritmeia" }] }),
   component: Financeiro,
 });
-const mesDeData = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-const mesAtual = () => mesDeData(new Date());
-const mesDe = (iso: string) => mesDeData(new Date(iso));
+const mesAtual = () => diaLocal().slice(0, 7);
 const emOrcamento = (s: string) =>
   ["Recebida", "Em diagnóstico", "Aguardando aprovação"].includes(s);
 const box =
@@ -66,10 +66,8 @@ function Financeiro() {
     };
   }, [ordens]);
   const info = useMemo(() => {
-    const pagamentos = ordens.flatMap((o) =>
-      o.pagamentos.filter((p) => mesDe(p.data) === mes).map((p) => ({ ...p, ordem: o })),
-    );
-    const recebido = pagamentos.reduce((a, p) => a + p.valor, 0);
+    const pagamentos = extrato(ordens).filter((p) => diaLocal(p.data).slice(0, 7) === mes);
+    const recebido = somarReais(pagamentos.map((p) => p.valor));
     const ativos = ordens.filter((o) => !emOrcamento(o.status));
     const aberto = ativos.reduce((a, o) => a + Math.max(0, saldo(o)), 0);
     const orcamentos = ordens
@@ -77,7 +75,7 @@ function Financeiro() {
       .reduce((a, o) => a + Math.max(0, total(o)), 0);
     const formas = ["Pix", "Dinheiro", "Cartão"].map((forma) => ({
       forma,
-      valor: pagamentos.filter((p) => p.forma === forma).reduce((a, p) => a + p.valor, 0),
+      valor: resumo(pagamentos)[forma as "Pix" | "Dinheiro" | "Cartão"],
     }));
     const cobrancas = ativos.filter((o) => saldo(o) > 0);
     return { pagamentos, recebido, aberto, orcamentos, formas, cobrancas };
@@ -96,6 +94,7 @@ function Financeiro() {
   return (
     <AppShell title="Financeiro" subtitle="Recebimentos e valores pendentes">
       <div className="space-y-5">
+        <Caixa />
         <div className={box}>
           <label htmlFor="mes" className="mb-2 block text-sm font-semibold">
             Mês dos recebimentos
@@ -295,7 +294,7 @@ function Financeiro() {
               .slice(0, 20)
               .map((p) => (
                 <Link
-                  key={p.id}
+                  key={p.ordem.id + p.id + String(p.estorno)}
                   to="/ordem/$id"
                   params={{ id: p.ordem.id }}
                   className="flex items-center justify-between gap-3 rounded-xl border border-border p-3"
@@ -303,7 +302,11 @@ function Financeiro() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{p.ordem.cliente}</p>
                     <p className="text-xs text-muted-foreground">
-                      {p.ordem.numero} · {p.forma} · {new Date(p.data).toLocaleDateString("pt-BR")}
+                      {p.estorno ? "Estorno · " : ""}
+                      {p.ordem.numero} · {p.forma} ·{" "}
+                      {new Date(p.data).toLocaleDateString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                      })}
                     </p>
                   </div>
                   <strong className="shrink-0 text-accent">{moeda(p.valor)}</strong>

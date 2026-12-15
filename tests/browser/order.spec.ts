@@ -697,3 +697,81 @@ test("mantém formulário ao falhar na retomada e reaproveita dados na navegaç�
   await expect(page.getByText(/Sem conexão para atualizar/)).toHaveCount(0);
   await expect(nome).toHaveValue("Nome em edição");
 });
+
+test("piloto no celular: busca, prévia, estorno, caixa, Excel e relato", async ({ page }) => {
+  const user = await autenticarTeste(page);
+  const pag = { id: "p1", valor: 20, forma: "Pix", data: new Date().toISOString() };
+  const ordem = {
+    id: "os-piloto",
+    user_id: user.id,
+    cliente: "Teste da Serra",
+    numero: "OS-1001",
+    cliente_id: "c1",
+    equipamento_id: "m1",
+    criada_em: pag.data,
+    problema: "Não liga",
+    tipo_maquina: "Gerador",
+    telefone: "35999990000",
+    status: "Recebida",
+    revisao: 0,
+    historico: [],
+    itens: [{ id: "i", valor: 30, descricao: "Filtro", tipo: "Peça" }],
+    pagamentos: [pag],
+    estornos: [] as object[],
+  };
+  let caixa = false,
+    relato = false;
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      recurso = new URL(req.url()).pathname.split("/").pop();
+    if (recurso === "ritmeia_estornar_pagamento") {
+      ordem.pagamentos = [];
+      ordem.estornos = [{ ...pag, quando: pag.data, motivo: "Duplicado" }];
+      ordem.revisao++;
+    }
+    if (recurso === "ritmeia_fechar") caixa = req.postDataJSON().p_valores.movimentos === 2;
+    if (recurso === "piloto_eventos" && req.method() === "POST")
+      relato = req.postDataJSON().detalhe === "Teste fictício";
+    return r.fulfill({
+      json:
+        recurso === "ordens"
+          ? [ordem]
+          : recurso === "clientes"
+            ? [{ id: "c1", nome: ordem.cliente, user_id: user.id }]
+            : recurso === "equipamentos"
+              ? [{ id: "m1", tipo: "Gerador", cliente_id: "c1", user_id: user.id }]
+              : [],
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await page.getByLabel("Busca geral").fill("(35) 99999-0000");
+  await page.getByText("OS-1001 · Teste da Serra").click();
+  await page.getByText("Ver orçamento antes de enviar").click();
+  await expect(page.getByText(/Olá, Teste da Serra/)).toContainText("30,00");
+  page.once("dialog", async (d) => {
+    page.once("dialog", (x) => void x.accept());
+    await d.accept("Duplicado");
+  });
+  await page.getByRole("button", { name: "Estornar", exact: true }).click();
+  await expect(page.getByText(/Estornado ·/)).toBeVisible();
+  await page.getByText("Nova entrada desta máquina").click();
+  await expect(page.getByLabel("Nome do cliente")).toHaveValue(ordem.cliente);
+  await expect(page.getByLabel("Tipo de máquina *")).toHaveValue("Gerador");
+  await expect(page.getByLabel("Problema relatado")).toHaveValue("");
+  await page.getByRole("link", { name: "Financeiro", exact: true }).first().click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Fechar caixa" }).click();
+  await expect(page.getByText("Fechamento registrado.")).toBeVisible();
+  expect(caixa).toBe(true);
+  await page.getByText("Exportar para Excel").click();
+  const arquivo = page.waitForEvent("download");
+  await page.getByText("Baixar planilha").click();
+  expect((await arquivo).suggestedFilename()).toMatch(/\.xlsx$/);
+  await page.getByText("Relatar problema ou sugerir melhoria").click();
+  await page.getByLabel("O que aconteceu?").fill("Teste fictício");
+  await page.getByText("Registrar relato").click();
+  await expect(page.getByText(/Relato registrado/)).toBeVisible();
+  expect(relato).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

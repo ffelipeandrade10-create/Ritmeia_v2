@@ -1,3 +1,4 @@
+import { Conexao, Relatar } from "./Piloto";
 import { Link } from "@tanstack/react-router";
 import {
   Home,
@@ -133,7 +134,12 @@ function useDadosDaOficina() {
 const Dados = createContext<ReturnType<typeof useDadosDaOficina> | null>(null);
 export function OficinaCompartilhada({ children }: { children: ReactNode }) {
   const estado = useDadosDaOficina();
-  return <Dados.Provider value={estado}>{children}</Dados.Provider>;
+  return (
+    <Dados.Provider value={estado}>
+      {estado.pronto && <Conexao />}
+      {children}
+    </Dados.Provider>
+  );
 }
 export function AppShell({
   title,
@@ -168,7 +174,7 @@ export function AppShell({
           <RitmeiaBrand />
         </Link>
         <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/75">
-          Área de trabalho
+          Oficina · Piloto
         </p>
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
           {atalhos.map((n) => (
@@ -187,7 +193,7 @@ export function AppShell({
           to="/nova"
           className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sidebar-primary px-3 py-3 text-sm font-extrabold text-sidebar-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-primary"
         >
-          <Plus className="h-5 w-5" /> Nova ordem de serviço
+          <Plus className="h-5 w-5" /> Nova entrada
         </Link>
         <div className="mt-4 border-t border-sidebar-border pt-5">
           <p className="px-4 text-xs text-sidebar-foreground/75">Minha conta</p>
@@ -218,6 +224,15 @@ export function AppShell({
                 <p className="truncate text-xs text-muted-foreground md:text-sm">{subtitle}</p>
               ) : null}
             </div>
+            {title !== "Nova entrada" && title !== "Início" && (
+              <Link
+                to="/nova"
+                aria-label="Nova entrada"
+                className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center bg-accent text-accent-foreground rounded-lg"
+              >
+                <Plus size={21} />
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => menu.current?.showModal()}
@@ -321,7 +336,17 @@ export function AppShell({
                 <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
               </div>
             ) : null}
-            {pronto && !erroCarga && !carregando ? children : null}
+            {pronto && !erroCarga && !carregando ? (
+              <>
+                {children}
+                <footer className="print:hidden mt-8 border-t pt-3">
+                  <Relatar />
+                  <p className="text-xs text-muted-foreground">
+                    Piloto da oficina · use dados fictícios
+                  </p>
+                </footer>
+              </>
+            ) : null}
           </div>
         </main>
       </div>

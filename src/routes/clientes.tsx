@@ -24,6 +24,7 @@ const campo =
 
 function Clientes() {
   const clientes = useClientes();
+  const [sucesso, confirmar] = useState("");
   const equipamentos = useEquipamentos();
   const ordens = useOrdens();
   const [busca, setBusca] = useState("");
@@ -64,6 +65,7 @@ function Clientes() {
         email: form.email || undefined,
       });
       setForm({ nome: "", telefone: "", documento: "", email: "" });
+      confirmar("Cliente salvo.");
       setNovo(false);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível salvar o cliente.");
@@ -74,6 +76,11 @@ function Clientes() {
 
   return (
     <AppShell title="Clientes" subtitle="Encontre um cliente ou adicione um novo">
+      {sucesso && !novo && (
+        <p role="status" className="text-success font-semibold mb-3">
+          {sucesso}
+        </p>
+      )}
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <label className="relative block">
@@ -136,28 +143,35 @@ function Clientes() {
                   onChange={(e) => setForm((p) => ({ ...p, telefone: e.target.value }))}
                 />
               </label>
-              <label className="grid gap-1 text-sm font-semibold">
-                CPF ou CNPJ
-                <input
-                  aria-label="CPF ou CNPJ"
-                  autoCapitalize="characters"
-                  placeholder="CPF ou CNPJ"
-                  className={campo}
-                  value={form.documento}
-                  onChange={(e) => setForm((p) => ({ ...p, documento: e.target.value }))}
-                />
-              </label>
-              <label className="grid gap-1 text-sm font-semibold">
-                E-mail
-                <input
-                  aria-label="E-mail do cliente"
-                  type="email"
-                  placeholder="E-mail"
-                  className={campo}
-                  value={form.email}
-                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                />
-              </label>
+              <details className="col-span-full">
+                <summary className="py-2 text-sm cursor-pointer font-semibold text-accent">
+                  Documento e e-mail (opcional)
+                </summary>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1 text-sm font-semibold">
+                    CPF ou CNPJ
+                    <input
+                      aria-label="CPF ou CNPJ"
+                      autoCapitalize="characters"
+                      placeholder="CPF ou CNPJ"
+                      className={campo}
+                      value={form.documento}
+                      onChange={(e) => setForm((p) => ({ ...p, documento: e.target.value }))}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-sm font-semibold">
+                    E-mail
+                    <input
+                      aria-label="E-mail do cliente"
+                      type="email"
+                      placeholder="E-mail"
+                      className={campo}
+                      value={form.email}
+                      onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              </details>
             </div>
             {erro ? (
               <p role="alert" className="mt-3 text-sm font-semibold text-destructive">

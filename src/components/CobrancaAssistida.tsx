@@ -256,7 +256,9 @@ export function CobrancaAssistida({ ordem, children }: { ordem: Ordem; children:
                   : c.status === "informado"
                     ? "Cliente informou"
                     : c.status === "confirmado"
-                      ? "Confirmado manualmente"
+                      ? ordem.estornos?.some((e) => e.id === c.id)
+                        ? "Estornada"
+                        : "Confirmado manualmente"
                       : "Cancelada"}
               </span>
             </div>

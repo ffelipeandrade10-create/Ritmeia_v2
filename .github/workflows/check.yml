@@ -164,11 +164,14 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261211174000_estoque_custos.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261214220000_equipe.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261215043734_oficina_fluxo.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261215045941_piloto.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
       - name: Verify inventory ledger and owner isolation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/estoque.sql
       - name: Verify inventory reversal, customer records and technician queue
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/fluxo.sql
+      - name: Simular sete dias de atendimento e caixa
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/piloto.sql
       - name: Verify team access, history and revocation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/equipe.sql
       - name: Verify private intake receipts

@@ -23,6 +23,7 @@ migrations=(
   supabase/migrations/20261211174000_estoque_custos.sql
   supabase/migrations/20261214220000_equipe.sql
   supabase/migrations/20261215043734_oficina_fluxo.sql
+  supabase/migrations/20261215045941_piloto.sql
 )
 
 for migration in "${migrations[@]}"; do

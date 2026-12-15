@@ -66,20 +66,20 @@
 }
 
 :root {
-  --radius: 1rem;
+  --radius: 0.38rem;
   --background: oklch(0.985 0.006 80);
   --foreground: oklch(0.235 0.018 250);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.235 0.018 250);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.235 0.018 250);
-  --primary: oklch(0.255 0.02 250);
+  --primary: oklch(0.29 0.034 204);
   --primary-foreground: oklch(0.985 0.004 80);
   --secondary: oklch(0.955 0.009 78);
   --secondary-foreground: oklch(0.255 0.02 250);
   --muted: oklch(0.958 0.008 78);
   --muted-foreground: oklch(0.5 0.018 250);
-  --accent: oklch(0.505 0.122 49);
+  --accent: oklch(0.49 0.137 44);
   --accent-foreground: oklch(0.99 0.004 80);
   --success: oklch(0.48 0.105 155);
   --success-foreground: oklch(0.985 0.004 150);
@@ -95,13 +95,13 @@
   --chart-3: oklch(0.65 0.08 205);
   --chart-4: oklch(0.48 0.105 155);
   --chart-5: oklch(0.72 0.07 78);
-  --sidebar: oklch(0.992 0.004 80);
-  --sidebar-foreground: oklch(0.255 0.02 250);
-  --sidebar-primary: oklch(0.505 0.122 49);
-  --sidebar-primary-foreground: oklch(0.99 0.004 80);
-  --sidebar-accent: oklch(0.955 0.009 78);
+  --sidebar: oklch(0.253 0.026 204);
+  --sidebar-foreground: oklch(0.99 0.003 80);
+  --sidebar-primary: oklch(0.82 0.12 61);
+  --sidebar-primary-foreground: oklch(0.2 0.018 220);
+  --sidebar-accent: oklch(0.33 0.03 204);
   --sidebar-accent-foreground: oklch(0.255 0.02 250);
-  --sidebar-border: oklch(0.905 0.009 78);
+  --sidebar-border: oklch(0.42 0.025 204);
   --sidebar-ring: oklch(0.505 0.122 49);
 }
 
@@ -169,5 +169,30 @@
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  body {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  main :is(input, textarea, select)::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+  main summary::marker {
+    color: var(--accent);
+  }
+}
+@media (max-width: 359px) {
+  nav[aria-label="Navegação inferior"] a {
+    letter-spacing: -0.04em;
+    padding-inline: 0;
   }
 }

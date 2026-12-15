@@ -68,7 +68,8 @@ test("login shows a connection error and allows another attempt", async ({ page 
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("Confira sua conexão");
   await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
-  await page.getByRole("button", { name: "Não tem conta? Criar agora" }).click();
+  await expect(page.getByRole("button", { name: /Criar agora/ })).toHaveCount(0);
+  await page.getByText("Esqueci a senha").click();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 

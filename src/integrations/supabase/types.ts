@@ -339,6 +339,19 @@ export type Database = {
         };
         Relationships: [];
       };
+      piloto_eventos: {
+        Row: {
+          id: string;
+          user_id: string;
+          categoria: string;
+          tela: string;
+          detalhe: string;
+          criado_em: string;
+        };
+        Insert: { categoria: string; tela: string; detalhe: string };
+        Update: never;
+        Relationships: [];
+      };
       ordens: {
         Row: {
           cliente: string;
@@ -356,6 +369,7 @@ export type Database = {
           revisao: number;
           observacoes: string | null;
           pagamentos: Json;
+          estornos: Json;
           prazo: string | null;
           problema: string;
           serie: string | null;
@@ -419,6 +433,11 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      ritmeia_estornar_pagamento: {
+        Args: { p_ordem: string; p_id: string; p_motivo: string };
+        Returns: undefined;
+      };
+      ritmeia_fechar: { Args: { p_dia: string; p_valores: Json }; Returns: undefined };
       ritmeia_convidar: { Args: { p_nome: string; p_funcao: string }; Returns: string };
       ritmeia_aceitar_convite: { Args: { p_codigo: string }; Returns: undefined };
       ritmeia_unir: { Args: { p_origem: string; p_destino: string }; Returns: undefined };

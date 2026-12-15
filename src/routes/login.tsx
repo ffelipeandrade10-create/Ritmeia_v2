@@ -23,7 +23,6 @@ export const Route = createFileRoute("/login")({
 
 function Login() {
   const { next } = Route.useSearch();
-  const [modo, setModo] = useState<"entrar" | "criar">("entrar");
   const [recuperacao, recuperar] = useState<"pedir" | "trocar" | null>(null);
   const [confirmacao, confirmar] = useState("");
   const [email, setEmail] = useState("");
@@ -80,17 +79,8 @@ function Login() {
     setMsg(null);
     try {
       const credentials = { email: email.trim(), password: senha };
-      const { data, error } =
-        modo === "entrar"
-          ? await supabase.auth.signInWithPassword(credentials)
-          : await supabase.auth.signUp({
-              ...credentials,
-              options: { emailRedirectTo: window.location.origin + next },
-            });
+      const { error } = await supabase.auth.signInWithPassword(credentials);
       if (error) throw error;
-      if (modo === "criar" && !data.session) {
-        setMsg("Enviamos um link para seu e-mail. Confirme para entrar.");
-      }
     } catch (error) {
       if (isAuthError(error) && error.code === "invalid_credentials") {
         setMsg("E-mail ou senha incorretos.");
@@ -101,11 +91,7 @@ function Login() {
       } else if (isAuthRetryableFetchError(error) || error instanceof TypeError) {
         setMsg("Não foi possível conectar ao Ritmeia. Confira sua conexão e tente de novo.");
       } else {
-        setMsg(
-          modo === "entrar"
-            ? "Não foi possível entrar agora. Tente de novo."
-            : "Não foi possível criar a conta. Confira os dados e tente de novo.",
-        );
+        setMsg("Não foi possível entrar agora. Tente de novo.");
       }
     } finally {
       setBusy(false);
@@ -236,18 +222,12 @@ function Login() {
   }
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
-      <div
-        aria-hidden="true"
-        className="absolute -left-20 top-16 h-64 w-64 rounded-full bg-accent/8 blur-3xl"
-      />
-      <div className="relative w-full max-w-sm rounded-[28px] border border-border bg-card p-6 text-card-foreground shadow-[0_24px_70px_rgba(31,35,40,0.10)] sm:p-7">
+      <div className="w-full max-w-sm border-y-4 border-y-accent shadow-sm bg-card py-7 px-5 sm:px-8">
         <div className="mb-7">
           <RitmeiaBrand />
           <h1 className="sr-only">Ritmeia</h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            {modo === "entrar"
-              ? "Entre para acompanhar os serviços da sua oficina."
-              : "Crie a conta da sua oficina com e-mail e senha."}
+            Entre na sua oficina. Durante o piloto, use a conta já cadastrada.
           </p>
         </div>
         <form onSubmit={enviar} className="flex flex-col gap-3">
@@ -284,8 +264,8 @@ function Login() {
             required
             minLength={6}
             aria-label="Senha"
-            autoComplete={modo === "entrar" ? "current-password" : "new-password"}
-            placeholder={modo === "entrar" ? "Sua senha" : "Mínimo de 6 caracteres"}
+            autoComplete="current-password"
+            placeholder="Sua senha"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
             className="h-12 rounded-xl border border-input bg-background px-3 text-base"
@@ -299,23 +279,22 @@ function Login() {
             disabled={busy}
             className="h-12 rounded-xl bg-accent font-bold text-accent-foreground disabled:opacity-60"
           >
-            {busy ? "Aguarde…" : modo === "entrar" ? "Entrar" : "Criar conta"}
+            {busy ? "Aguarde…" : "Entrar"}
           </button>
         </form>
-        {modo === "entrar" && (
-          <button
-            className="mt-2 w-full font-semibold text-accent"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setMsg(null);
-              setSenha("");
-              recuperar("pedir");
-            }}
-          >
-            Esqueci a senha
-          </button>
-        )}
+
+        <button
+          className="mt-2 w-full font-semibold text-accent"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setMsg(null);
+            setSenha("");
+            recuperar("pedir");
+          }}
+        >
+          Esqueci a senha
+        </button>
         {googleAtivo ? (
           <button
             type="button"
@@ -326,16 +305,6 @@ function Login() {
             Continuar com Google
           </button>
         ) : null}
-        <button
-          disabled={busy}
-          onClick={() => {
-            setMsg(null);
-            setModo(modo === "entrar" ? "criar" : "entrar");
-          }}
-          className="mt-4 min-h-11 w-full rounded-xl text-sm font-medium text-muted-foreground hover:bg-secondary"
-        >
-          {modo === "entrar" ? "Não tem conta? Criar agora" : "Já tenho conta"}
-        </button>
       </div>
     </main>
   );

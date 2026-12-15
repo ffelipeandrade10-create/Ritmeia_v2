@@ -57,6 +57,7 @@ export type Ordem = {
   historico: Evento[];
   itens: Item[];
   pagamentos: Pagamento[];
+  estornos?: (Pagamento & { quando: string; motivo: string })[];
 };
 
 const uid = () => crypto.randomUUID();
@@ -83,6 +84,7 @@ type Row = {
   historico: unknown;
   itens: unknown;
   pagamentos: unknown;
+  estornos?: unknown;
 };
 
 const u = (v: string | null) => v ?? undefined;
@@ -109,6 +111,7 @@ function fromRow(r: Row): Ordem {
     entregueEm: u(r.entregue_em),
     historico: (r.historico as Evento[]) ?? [],
     itens: (r.itens as Item[]) ?? [],
+    estornos: (r.estornos ?? []) as NonNullable<Ordem["estornos"]>,
     pagamentos: (r.pagamentos as Pagamento[]) ?? [],
   };
 }
@@ -529,3 +532,13 @@ export const atrasada = (o: Ordem) =>
   new Date(o.prazo).getTime() < new Date().setHours(0, 0, 0, 0) &&
   o.status !== "Pronta" &&
   o.status !== "Entregue";
+
+export async function estornarPagamento(ordem: string, id: string, motivo: string) {
+  const { error } = await supabase.rpc("ritmeia_estornar_pagamento", {
+    p_ordem: ordem,
+    p_id: id,
+    p_motivo: motivo,
+  });
+  if (error) throw Error("Estorno sem confirmação. Confira a ordem e tente novamente.");
+  await loadOrdens();
+}
