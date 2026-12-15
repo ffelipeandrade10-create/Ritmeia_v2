@@ -74,11 +74,19 @@ function ClienteDetalhe() {
           <ArrowLeft className="h-4 w-4" /> Todos os clientes
         </Link>
 
+        <Link
+          to="/nova"
+          search={{ cliente: cliente.id }}
+          className="flex min-h-12 w-fit items-center gap-2 rounded-xl bg-accent text-accent-foreground font-semibold px-4"
+        >
+          <Plus size={18} />
+          Nova entrada para este cliente
+        </Link>
         <section className={bloco}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-                Cadastro mestre
+                Cadastro
               </p>
               <h2 className="mt-1 text-lg font-extrabold tracking-tight">Dados do cliente</h2>
               <p className="mt-1 text-xs text-muted-foreground">

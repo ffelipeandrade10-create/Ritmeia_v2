@@ -64,7 +64,10 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
           <p>Número de série: {ordem.serie || "Não informado"}</p>
           <p>Problema relatado: {ordem.problema}</p>
           <p>Observações: {ordem.observacoes || "—"}</p>
-          <p>Previsão: {ordem.prazo ? dataHora(ordem.prazo) : "A definir"}</p>
+          <p>
+            Previsão:{" "}
+            {ordem.prazo ? new Date(ordem.prazo).toLocaleDateString("pt-BR") : "A definir"}
+          </p>
         </div>
         <p className="whitespace-pre-line">
           <strong>Acessórios entregues</strong> ·{" "}

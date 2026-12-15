@@ -308,6 +308,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await itens.getByRole("button", { name: "Adicionar item" }).click();
   await expect(itens).toContainText("R$ 100,00");
 
+  await page.getByText("Nota fiscal de serviço (NFS-e)", { exact: true }).click();
   const fiscal = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "NFS-e" }) });
@@ -318,6 +319,8 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(fiscal).toContainText("Homologação");
   await expect(fiscal.getByRole("button", { name: /Emitir NFS-e/ })).toBeDisabled();
 
+  await page.getByRole("button", { name: /Preencher saldo de/ }).click();
+  await expect(page.getByLabel("Recebido (R$)", { exact: true })).toHaveValue("100,00");
   await itens.locator('input[placeholder="Descrição"]').fill("Ajuste de cadastro fiscal");
   await itens.locator("select").selectOption("Mão de obra");
   await itens.locator('input[placeholder="Valor R$"]').fill("0");
@@ -366,8 +369,9 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(page.getByText("Motosserra").first()).toBeVisible();
   await expect(page.getByText("OS-0001").first()).toBeVisible();
 
-  await page.goto("/nova");
-  await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de teste");
+  await page.getByRole("link", { name: "Nova entrada para este cliente" }).click();
+  await expect(page.getByText("Cadastro salvo")).toBeVisible();
+  await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de");
   await page.getByRole("button", { name: /Cliente de teste/ }).click();
   await expect(page.getByText("Cadastro salvo")).toBeVisible();
   await page.getByLabel("Máquina já cadastrada").selectOption(String(savedEquipment?.id ?? ""));

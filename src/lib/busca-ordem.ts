@@ -1,6 +1,6 @@
 import type { Ordem } from "./oficina-store";
 
-const normalizar = (texto: string) =>
+export const normalizar = (texto: string) =>
   texto.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR").trim();
 
 export function filtroDeBuscaOrdem(busca: string) {

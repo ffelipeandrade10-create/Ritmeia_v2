@@ -1,13 +1,9 @@
+import { normalizar } from "@/lib/busca-ordem";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Plus, Search, UserRound } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import {
-  criarCliente,
-  dadosFiscaisCompletos,
-  useClientes,
-  useEquipamentos,
-} from "@/lib/clientes-store";
+import { criarCliente, useClientes, useEquipamentos } from "@/lib/clientes-store";
 import { useOrdens } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/clientes")({
@@ -37,15 +33,21 @@ function Clientes() {
   const [form, setForm] = useState({ nome: "", telefone: "", documento: "", email: "" });
 
   const filtrados = useMemo(() => {
-    const termo = busca.trim().toLocaleLowerCase("pt-BR");
+    const termo = normalizar(busca);
     if (!termo) return clientes;
-    const digitos = termo.replace(/\D/g, "");
+    const digitos = /^[+()0-9 .-]+$/.test(termo) ? termo.replace(/\D/g, "") : "";
     return clientes.filter((cliente) => {
       const texto = [cliente.nome, cliente.telefone, cliente.documento, cliente.email]
         .filter(Boolean)
         .join(" ")
         .toLocaleLowerCase("pt-BR");
-      return texto.includes(termo) || (!!digitos && texto.replace(/\D/g, "").includes(digitos));
+      return (
+        normalizar(texto).includes(termo) ||
+        (!!digitos &&
+          [cliente.telefone, cliente.documento].some((valor) =>
+            valor?.replace(/\D/g, "").includes(digitos),
+          ))
+      );
     });
   }, [busca, clientes]);
 
@@ -199,18 +201,6 @@ function Clientes() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="truncate font-extrabold">{cliente.nome}</h2>
-                      <span
-                        className={
-                          "rounded-full px-2 py-1 text-[10px] font-bold " +
-                          (dadosFiscaisCompletos(cliente)
-                            ? "bg-success/10 text-success"
-                            : "bg-secondary text-muted-foreground")
-                        }
-                      >
-                        {dadosFiscaisCompletos(cliente)
-                          ? "Dados fiscais básicos"
-                          : "Fiscal a completar"}
-                      </span>
                     </div>
                     <p className="mt-1 truncate text-sm text-muted-foreground">
                       {cliente.telefone || cliente.email || "Sem contato informado"}

@@ -88,7 +88,10 @@ function Agenda() {
                   {e.ordem.cliente} · {e.ordem.tipoMaquina}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {e.ordem.numero} · {dataHora(e.quando)}
+                  {e.ordem.numero} ·{" "}
+                  {e.id.endsWith("-prazo")
+                    ? new Date(e.quando).toLocaleDateString("pt-BR")
+                    : dataHora(e.quando)}
                 </p>
               </div>
               <StatusBadge status={e.ordem.status} />

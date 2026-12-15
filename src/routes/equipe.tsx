@@ -101,6 +101,12 @@ function Equipe() {
           Atualizar
         </button>
       </div>
+      <a
+        href="#aceitar"
+        className="inline-flex min-h-11 items-center font-bold text-accent underline"
+      >
+        Recebi um convite
+      </a>
       <p role="status">{aviso}</p>
       {erro && <p role="alert">Falha ao consultar a equipe. Tente atualizar.</p>}
       <section className={bloco}>
@@ -135,8 +141,8 @@ function Equipe() {
           <label className="block">
             Permissão
             <select className={campo} name="funcao">
-              <option value="consulta">Consulta</option>
-              <option value="tecnico">Técnico</option>
+              <option value="consulta">Consulta • só visualizar</option>
+              <option value="tecnico">Técnico • alterar etapas</option>
             </select>
           </label>
           <button disabled={ocupado} className={botao}>
@@ -150,6 +156,20 @@ function Equipe() {
               primeiro uso.
             </p>
             <code className="block select-all break-all py-2">{codigo}</code>
+            <button
+              type="button"
+              className={botao + " mr-3"}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(codigo);
+                  setAviso("Código copiado. Envie apenas para a pessoa convidada.");
+                } catch {
+                  setAviso("Selecione o código e copie manualmente.");
+                }
+              }}
+            >
+              Copiar código
+            </button>
             <button className={acao} onClick={() => setCodigo("")}>
               Ocultar código
             </button>
@@ -294,6 +314,7 @@ function Equipe() {
         </section>
       )}
       <form
+        id="aceitar"
         className={bloco}
         onSubmit={(e) => {
           e.preventDefault();

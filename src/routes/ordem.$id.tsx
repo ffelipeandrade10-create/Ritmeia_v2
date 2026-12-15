@@ -175,7 +175,10 @@ function Detalhe() {
               <Linha k="Nº de série" v={ordem.serie} />
               <Linha k="Problema" v={ordem.problema} />
               <Linha k="Observações" v={ordem.observacoes} />
-              <Linha k="Previsão" v={ordem.prazo ? dataHora(ordem.prazo) : undefined} />
+              <Linha
+                k="Previsão"
+                v={ordem.prazo ? new Date(ordem.prazo).toLocaleDateString("pt-BR") : undefined}
+              />
               <Linha
                 k="Concluída em"
                 v={ordem.concluidaEm ? dataHora(ordem.concluidaEm) : undefined}
@@ -227,34 +230,48 @@ function Detalhe() {
           </div>
 
           <div className="mt-4 space-y-2">
-            <input
-              className={campo}
-              placeholder="Descrição"
-              value={item.descricao}
-              onChange={(e) => setItem((p) => ({ ...p, descricao: e.target.value }))}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                className={campo}
-                value={item.tipo}
-                onChange={(e) => setItem((p) => ({ ...p, tipo: e.target.value }))}
-              >
-                <option>Peça</option>
-                <option>Mão de obra</option>
-              </select>
+            <label className="block font-semibold text-sm">
+              Descrição do item
               <input
                 className={campo}
-                inputMode="decimal"
-                placeholder="Valor R$"
-                value={item.valor}
-                onChange={(e) => setItem((p) => ({ ...p, valor: e.target.value }))}
+                placeholder="Descrição"
+                value={item.descricao}
+                onChange={(e) => setItem((p) => ({ ...p, descricao: e.target.value }))}
               />
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block font-semibold text-sm">
+                Tipo de item
+                <select
+                  className={campo}
+                  value={item.tipo}
+                  onChange={(e) => setItem((p) => ({ ...p, tipo: e.target.value }))}
+                >
+                  <option>Peça</option>
+                  <option>Mão de obra</option>
+                </select>
+              </label>
+              <label className="block font-semibold text-sm">
+                Preço (R$)
+                <input
+                  className={campo}
+                  inputMode="decimal"
+                  placeholder="Valor R$"
+                  value={item.valor}
+                  onChange={(e) => setItem((p) => ({ ...p, valor: e.target.value }))}
+                />
+              </label>
             </div>
             <button
               disabled={salvandoOrdem || salvandoPagamento}
               onClick={async () => {
                 const valor = Number(item.valor.replace(",", "."));
-                if (!item.descricao.trim() || !Number.isFinite(valor) || valor < 0) {
+                if (
+                  !item.descricao.trim() ||
+                  !item.valor.trim() ||
+                  !Number.isFinite(valor) ||
+                  valor < 0
+                ) {
                   setErroOrdem("Informe uma descrição e um valor válido.");
                   return;
                 }
@@ -289,7 +306,12 @@ function Detalhe() {
           </div>
         </section>
 
-        <NfsePreparation ordem={ordem} />
+        <details className="bg-card border rounded-xl">
+          <summary className="cursor-pointer p-4 font-semibold">
+            Nota fiscal de serviço (NFS-e)
+          </summary>
+          <NfsePreparation ordem={ordem} />
+        </details>
 
         <CobrancaAssistida ordem={ordem} />
 
@@ -309,23 +331,40 @@ function Detalhe() {
           {ordem.pagamentos.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nenhum pagamento registrado.</p>
           ) : null}
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <input
-              className={campo}
-              inputMode="decimal"
-              placeholder="Valor R$"
-              value={pgto.valor}
-              onChange={(e) => setPgto((p) => ({ ...p, valor: e.target.value }))}
-            />
-            <select
-              className={campo}
-              value={pgto.forma}
-              onChange={(e) => setPgto((p) => ({ ...p, forma: e.target.value }))}
+          {saldo(ordem) > 0 && (
+            <button
+              type="button"
+              className="mt-2 text-accent font-bold text-sm"
+              onClick={() =>
+                setPgto((p) => ({ ...p, valor: saldo(ordem).toFixed(2).replace(".", ",") }))
+              }
             >
-              <option>Pix</option>
-              <option>Dinheiro</option>
-              <option>Cartão</option>
-            </select>
+              Preencher saldo de {moeda(saldo(ordem))}
+            </button>
+          )}
+          <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label className="block font-semibold text-sm">
+              Recebido (R$)
+              <input
+                className={campo}
+                inputMode="decimal"
+                placeholder="Valor R$"
+                value={pgto.valor}
+                onChange={(e) => setPgto((p) => ({ ...p, valor: e.target.value }))}
+              />
+            </label>
+            <label className="block font-semibold text-sm">
+              Forma de pagamento
+              <select
+                className={campo}
+                value={pgto.forma}
+                onChange={(e) => setPgto((p) => ({ ...p, forma: e.target.value }))}
+              >
+                <option>Pix</option>
+                <option>Dinheiro</option>
+                <option>Cartão</option>
+              </select>
+            </label>
           </div>
           <button
             disabled={salvandoPagamento || salvandoOrdem}
@@ -443,38 +482,59 @@ function EditarForm({
     <div className="space-y-2">
       {ordem.clienteId ? (
         <p className="rounded-xl bg-secondary/60 p-3 text-xs text-muted-foreground">
-          Nome e telefone vêm do cadastro mestre do cliente. Edite esses dados na ficha do cliente
-          para reutilizá-los nas próximas ordens.
+          Nome e telefone vêm do cadastro do cliente. Edite esses dados na ficha do cliente para
+          reutilizá-los nas próximas ordens.
         </p>
       ) : (
         <>
-          <input
-            className={campo}
-            value={f.cliente}
-            onChange={set("cliente")}
-            placeholder="Cliente"
-          />
-          <input
-            className={campo}
-            value={f.telefone}
-            onChange={set("telefone")}
-            placeholder="Telefone"
-          />
+          <label className="block font-semibold text-sm">
+            Cliente
+            <input
+              className={campo}
+              value={f.cliente}
+              onChange={set("cliente")}
+              placeholder="Cliente"
+            />
+          </label>
+          <label className="block font-semibold text-sm">
+            Telefone
+            <input
+              className={campo}
+              value={f.telefone}
+              onChange={set("telefone")}
+              placeholder="Telefone"
+            />
+          </label>
         </>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        <input className={campo} value={f.marca} onChange={set("marca")} placeholder="Marca" />
-        <input className={campo} value={f.modelo} onChange={set("modelo")} placeholder="Modelo" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label className="block font-semibold text-sm">
+          Marca
+          <input className={campo} value={f.marca} onChange={set("marca")} placeholder="Marca" />
+        </label>
+        <label className="block font-semibold text-sm">
+          Modelo
+          <input className={campo} value={f.modelo} onChange={set("modelo")} placeholder="Modelo" />
+        </label>
       </div>
-      <textarea className={campo} rows={2} value={f.problema} onChange={set("problema")} />
-      <textarea
-        className={campo}
-        rows={2}
-        value={f.observacoes}
-        onChange={set("observacoes")}
-        placeholder="Observações"
-      />
-      <input className={campo} type="date" value={f.prazo} onChange={set("prazo")} />
+      <label className="block font-semibold text-sm">
+        Problema relatado
+        <textarea className={campo} rows={2} value={f.problema} onChange={set("problema")} />
+      </label>
+      <label className="block font-semibold text-sm">
+        Observações
+        <textarea
+          className={campo}
+          rows={2}
+          value={f.observacoes}
+          onChange={set("observacoes")}
+          placeholder="Observações"
+        />
+      </label>
+      <label className="block font-semibold text-sm">
+        Prazo de conclusão
+        <input className={campo} type="date" value={f.prazo} onChange={set("prazo")} />
+      </label>
       <button
         onClick={() =>
           onSalvar({

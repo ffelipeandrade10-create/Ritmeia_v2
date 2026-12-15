@@ -1,3 +1,4 @@
+import { normalizar } from "@/lib/busca-ordem";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Search, UserPlus } from "lucide-react";
@@ -13,6 +14,8 @@ import { fotoDeEntrada, salvarEntrada } from "@/lib/entrada";
 import { criarOrdem, usuarioDaOficina } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/nova")({
+  validateSearch: (s: Record<string, unknown>): { cliente?: string } =>
+    typeof s["cliente"] === "string" ? { cliente: s["cliente"] } : {},
   head: () => ({
     meta: [
       { title: "Nova entrada — Ritmeia" },
@@ -103,9 +106,20 @@ function EntradaAutenticada() {
   ) : null;
 }
 function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void }) {
-  const [inicial] = useState(() => abrirRascunho(chave));
   const navigate = useNavigate();
   const clientes = useClientes();
+  const pedido = Route.useSearch().cliente;
+  const indicado = clientes.find((c) => c.id === pedido);
+  const [inicial] = useState(() => {
+    const r = abrirRascunho(chave);
+    if (!indicado || Object.values(r.f).some(Boolean) || r.fotos.length) return r;
+    return {
+      ...r,
+      clienteId: indicado.id,
+      buscaCliente: indicado.nome,
+      f: { ...r.f, cliente: indicado.nome, telefone: indicado.telefone ?? "" },
+    };
+  });
   const equipamentos = useEquipamentos();
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -157,16 +171,22 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   const selecionado = clientes.find((cliente) => cliente.id === clienteId);
   const sugestoes = useMemo(() => {
-    const termo = buscaCliente.trim().toLocaleLowerCase("pt-BR");
+    const termo = normalizar(buscaCliente);
     if (!termo || clienteId) return [];
-    const digitos = termo.replace(/\D/g, "");
+    const digitos = /^[+()0-9 .-]+$/.test(termo) ? termo.replace(/\D/g, "") : "";
     return clientes
       .filter((cliente) => {
         const texto = [cliente.nome, cliente.telefone, cliente.documento]
           .filter(Boolean)
           .join(" ")
           .toLocaleLowerCase("pt-BR");
-        return texto.includes(termo) || (!!digitos && texto.replace(/\D/g, "").includes(digitos));
+        return (
+          normalizar(texto).includes(termo) ||
+          (!!digitos &&
+            [cliente.telefone, cliente.documento].some((valor) =>
+              valor?.replace(/\D/g, "").includes(digitos),
+            ))
+        );
       })
       .slice(0, 6);
   }, [buscaCliente, clienteId, clientes]);
@@ -178,6 +198,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   function selecionarCliente(cliente: Cliente) {
     setClienteId(cliente.id);
+    setErro("");
     setBuscaCliente(cliente.nome);
     setEquipamentoId("");
     setF((p) => ({
@@ -193,6 +214,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   function trocarCliente(value: string) {
     setBuscaCliente(value);
+    setErro("");
     if (!clienteId && !equipamentoId) {
       setF((p) => ({ ...p, cliente: value }));
       return;
@@ -237,6 +259,11 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           : "problema";
       document.getElementById(faltou)?.focus();
       setErro("Preencha o nome, o tipo de máquina e o problema para salvar.");
+      return;
+    }
+    if (!clienteId && /^[+()0-9 ./-]+$/.test(f.cliente.trim())) {
+      setErro("Escolha o cadastro na lista ou informe o nome do novo cliente.");
+      document.getElementById("busca-cliente")?.focus();
       return;
     }
     if (salvando || preparando) return;
@@ -314,6 +341,12 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   return (
     <form onSubmit={salvar} className="mx-auto max-w-2xl space-y-5">
+      {indicado && inicial.clienteId !== indicado.id && (
+        <p role="alert" className="rounded-xl bg-warning/20 p-4">
+          Existe uma entrada em andamento. Termine ou descarte o rascunho antes de começar a entrada
+          de {indicado.nome}.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         Preencha os campos com <strong>*</strong>. Fotos e acessórios são opcionais e só podem ser
         incluídos na entrada.
@@ -344,7 +377,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
             placeholder="Ex.: João Pereira"
           />
           {sugestoes.length ? (
-            <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-xl">
+            <div className="mt-2 max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
               {sugestoes.map((cliente) => (
                 <button
                   key={cliente.id}
@@ -365,6 +398,12 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           ) : null}
         </div>
 
+        {!clienteId && /^[+()0-9 ./-]+$/.test(buscaCliente.trim()) && (
+          <p className="mt-2 text-sm font-semibold">
+            Escolha o cliente na lista. Para cadastrar alguém novo, digite o nome no lugar do
+            número.
+          </p>
+        )}
         {selecionado ? (
           <div className="mt-3 flex items-center gap-3 rounded-xl bg-success/10 p-3 text-sm">
             <Check className="h-5 w-5 shrink-0 text-success" />
@@ -382,7 +421,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
               Ver cadastro
             </Link>
           </div>
-        ) : buscaCliente.trim() ? (
+        ) : buscaCliente.trim() && !/^[+()0-9 ./-]+$/.test(buscaCliente.trim()) ? (
           <div className="mt-3 rounded-xl bg-secondary/60 p-3 text-sm">
             <p className="flex items-center gap-2 font-bold">
               <UserPlus className="h-4 w-4" /> Novo cliente
