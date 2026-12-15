@@ -1,3 +1,4 @@
+import { CopiaProtegida } from "./CopiaProtegida";
 import { useState, useEffect } from "react";
 import { diaLocal, extrato, formas, resumo } from "@/lib/caixa";
 import { moeda, total, pago, saldo, useOrdens, loadOrdens } from "@/lib/oficina-store";
@@ -198,6 +199,7 @@ export function Caixa() {
       >
         {igual ? "Conferido" : "Fechar caixa"}
       </button>
+      <CopiaProtegida />
       <details className="mt-3">
         <summary className="font-semibold py-2 cursor-pointer">Exportar para Excel</summary>
         <p className="text-sm">

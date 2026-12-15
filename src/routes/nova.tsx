@@ -423,7 +423,8 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           <div className="mb-3">
             <h2 className="text-lg font-extrabold tracking-tight">1. Quem trouxe a máquina?</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Busque por nome, telefone ou documento. Para um cliente novo, digite o nome.
+              No piloto, use um código como Ficha A-042. Deixe nomes, contatos, documentos e fotos
+              de clientes fora do sistema.
             </p>{" "}
           </div>
 

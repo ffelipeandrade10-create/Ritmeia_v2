@@ -69,10 +69,10 @@ function Financeiro() {
     const pagamentos = extrato(ordens).filter((p) => diaLocal(p.data).slice(0, 7) === mes);
     const recebido = somarReais(pagamentos.map((p) => p.valor));
     const ativos = ordens.filter((o) => !emOrcamento(o.status));
-    const aberto = ativos.reduce((a, o) => a + Math.max(0, saldo(o)), 0);
-    const orcamentos = ordens
-      .filter((o) => emOrcamento(o.status))
-      .reduce((a, o) => a + Math.max(0, total(o)), 0);
+    const aberto = somarReais(ativos.map((o) => Math.max(0, saldo(o))));
+    const orcamentos = somarReais(
+      ordens.filter((o) => emOrcamento(o.status)).map((o) => Math.max(0, total(o))),
+    );
     const formas = ["Pix", "Dinheiro", "Cartão"].map((forma) => ({
       forma,
       valor: resumo(pagamentos)[forma as "Pix" | "Dinheiro" | "Cartão"],
@@ -140,9 +140,9 @@ function Financeiro() {
               <p className="text-xs text-muted-foreground">Aguardando pagamento</p>
               <p className="mt-1 font-bold">
                 {moeda(
-                  avisos
-                    .filter((c) => c.status === "aguardando")
-                    .reduce((v, c) => v + Number(c.valor), 0),
+                  somarReais(
+                    avisos.filter((c) => c.status === "aguardando").map((c) => Number(c.valor)),
+                  ),
                 )}
               </p>
             </div>
@@ -150,9 +150,9 @@ function Financeiro() {
               <p className="text-xs text-muted-foreground">Cliente informou; conferir</p>
               <p className="mt-1 font-bold">
                 {moeda(
-                  avisos
-                    .filter((c) => c.status === "informado")
-                    .reduce((v, c) => v + Number(c.valor), 0),
+                  somarReais(
+                    avisos.filter((c) => c.status === "informado").map((c) => Number(c.valor)),
+                  ),
                 )}
               </p>
             </div>

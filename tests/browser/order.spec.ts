@@ -775,3 +775,25 @@ test("piloto no celular: busca, prévia, estorno, caixa, Excel e relato", async 
   expect(relato).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test("fechamento baixa e confere cópia protegida da conta", async ({ page }) => {
+  await autenticarTeste(page);
+  await page.route("https://example.supabase.co/**", (route) =>
+    route.fulfill({
+      json: [],
+      headers: { "Content-Range": "*/0", "Access-Control-Expose-Headers": "Content-Range" },
+    }),
+  );
+  await page.goto("/financeiro");
+  await page.getByText("Cópia protegida", { exact: true }).click();
+  const senha = "Apenas teste de navegador";
+  await page.getByLabel("Senha da cópia").fill(senha);
+  await page.getByLabel("Repita a senha").fill(senha);
+  const evento = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia protegida" }).click();
+  const download = await evento;
+  await page.getByLabel("Arquivo da oficina").setInputFiles(await download.path());
+  await page.getByLabel("Senha da cópia").fill(senha);
+  await page.getByRole("button", { name: "Conferir arquivo" }).click();
+  await expect(page.getByText(/Cópia conferida/)).toBeVisible();
+});

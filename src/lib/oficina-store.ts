@@ -456,9 +456,33 @@ export async function registrarPagamento(
   if (pagamentosEmAndamento.has(id) || alteracoesEmAndamento.has(id)) {
     throw new Error("Aguarde a operação anterior terminar.");
   }
+  const chave =
+    "ritmeia-pgto-v1:" + usuarioAtivo + ":" + id + ":" + Math.round(valor * 100) + ":" + forma;
+  let tentativa: string | null = null;
+  try {
+    tentativa = sessionStorage.getItem(chave);
+  } catch {
+    /* sessão sem armazenamento */
+  }
   const anterior = requisicoesPagamento.get(id);
   const pagamentoId =
-    anterior && anterior.valor === valor && anterior.forma === forma ? anterior.id : uid();
+    anterior && anterior.valor === valor && anterior.forma === forma
+      ? anterior.id
+      : tentativa || uid();
+  if (state.find((o) => o.id === id)?.pagamentos.some((p) => p.id === pagamentoId)) {
+    requisicoesPagamento.delete(id);
+    try {
+      sessionStorage.removeItem(chave);
+    } catch {
+      /* apenas memória */
+    }
+    throw Error("Este recebimento já aparece na ordem. Confira o histórico antes de lançar outro.");
+  }
+  try {
+    sessionStorage.setItem(chave, pagamentoId);
+  } catch {
+    /* apenas memória */
+  }
   requisicoesPagamento.set(id, { id: pagamentoId, valor, forma });
   pagamentosEmAndamento.add(id);
   const usuarioDaOperacao = usuarioAtivo;
@@ -487,6 +511,11 @@ export async function registrarPagamento(
     state = state.map((o) => (o.id === id ? confirmada : o));
     emit();
     requisicoesPagamento.delete(id);
+    try {
+      sessionStorage.removeItem(chave);
+    } catch {
+      /* apenas memória */
+    }
   } finally {
     pagamentosEmAndamento.delete(id);
   }

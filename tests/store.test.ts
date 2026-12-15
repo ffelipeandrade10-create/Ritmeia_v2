@@ -169,3 +169,30 @@ test("prazo sem horário vale até o final do dia e não inclui máquinas pronta
   expect(store.atrasada({ ...ordem, prazo: dia.toISOString() })).toBe(true);
   expect(store.atrasada({ ...ordem, prazo: dia.toISOString(), status: "Pronta" })).toBe(false);
 });
+
+test("pagamento incerto conserva o identificador ao reabrir a conta na mesma aba", async () => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const map = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => map.get(k),
+      setItem: (k: string, v: string) => map.set(k, v),
+      removeItem: (k: string) => map.delete(k),
+    },
+  });
+  try {
+    store.selecionarUsuario("qa-a");
+    rpcShouldFail = true;
+    await expect(store.registrarPagamento(row(1).id, 10, "Pix")).rejects.toThrow();
+    store.limparOrdens();
+    store.selecionarUsuario("qa-a");
+    rpcShouldFail = false;
+    await store.registrarPagamento(row(1).id, 10, "Pix");
+    expect(rpcIds[0]).toBe(rpcIds[1]);
+    expect(map.size).toBe(0);
+  } finally {
+    if (old) Object.defineProperty(globalThis, "sessionStorage", old);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
+});

@@ -499,6 +499,11 @@ function Ficha({ id }: { id: string }) {
 
         <section id="pagamentos" className={bloco}>
           <h2 className="font-extrabold text-lg">Receber pagamento</h2>
+          {erroPagamento ? (
+            <p role="alert" className="mt-2 text-sm text-destructive">
+              {erroPagamento}
+            </p>
+          ) : null}
           {ordem.pagamentos.map((p) => (
             <div key={p.id} className="flex justify-between text-sm">
               <span className="text-muted-foreground">
@@ -533,8 +538,19 @@ function Ficha({ id }: { id: string }) {
                   )
                     return;
                   setErroPagamento("");
-                  if (await executarAlteracao(() => estornarPagamento(ordem.id, p.id, motivo)))
+                  setSalvandoPagamento(true);
+                  try {
+                    await estornarPagamento(ordem.id, p.id, motivo);
                     confirmar("Estorno registrado.");
+                  } catch (error) {
+                    setErroPagamento(
+                      error instanceof Error
+                        ? error.message
+                        : "Confira a ordem antes de repetir o estorno.",
+                    );
+                  } finally {
+                    setSalvandoPagamento(false);
+                  }
                 }}
               >
                 Estornar
@@ -601,6 +617,18 @@ function Ficha({ id }: { id: string }) {
                   );
                   return;
                 }
+                if (
+                  !window.confirm(
+                    "Você já recebeu " +
+                      moeda(valor) +
+                      " por " +
+                      pgto.forma +
+                      " na " +
+                      ordem.numero +
+                      "? Confira antes de confirmar.",
+                  )
+                )
+                  return;
                 setSalvandoPagamento(true);
                 try {
                   await registrarPagamento(
@@ -622,11 +650,7 @@ function Ficha({ id }: { id: string }) {
             >
               {salvandoPagamento ? "Salvando..." : "Registrar pagamento"}
             </button>
-            {erroPagamento ? (
-              <p role="alert" className="mt-2 text-sm text-destructive">
-                {erroPagamento}
-              </p>
-            ) : null}
+
             <p className="mt-2 text-xs text-muted-foreground">
               Confirme o recebimento no banco ou maquininha antes de registrar. O Pix não tem baixa
               automática nesta versão.

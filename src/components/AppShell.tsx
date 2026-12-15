@@ -73,7 +73,8 @@ function useDadosDaOficina() {
       if (e === "SIGNED_OUT") {
         try {
           for (const key of Object.keys(sessionStorage))
-            if (key.startsWith("ritmeia-entrada-v1:")) sessionStorage.removeItem(key);
+            if (key.startsWith("ritmeia-entrada-v1:") || key.startsWith("ritmeia-pgto-v1:"))
+              sessionStorage.removeItem(key);
         } catch {
           /* Storage may be disabled. */
         }
@@ -342,7 +343,7 @@ export function AppShell({
                 <footer className="print:hidden mt-8 border-t pt-3">
                   <Relatar />
                   <p className="text-xs text-muted-foreground">
-                    Piloto da oficina · use dados fictícios
+                    Piloto · confira o caixa com o controle da oficina
                   </p>
                 </footer>
               </>
