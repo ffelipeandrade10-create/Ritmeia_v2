@@ -1,3 +1,4 @@
+import { NfsePreparation } from "@/components/NfsePreparation";
 import { Recibo } from "@/components/Recibo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -57,6 +58,7 @@ function Detalhe() {
   return <Ficha key={id} id={id} />;
 }
 function Ficha({ id }: { id: string }) {
+  const [previa, mostrarPrevia] = useState(false);
   const [sucesso, confirmar] = useState("");
   const [erroEtapa, avisarEtapa] = useState("");
   useEffect(() => {
@@ -481,6 +483,18 @@ function Ficha({ id }: { id: string }) {
           ) : null}
         </section>
 
+        {!["Pronta", "Entregue"].includes(ordem.status) &&
+          ordem.itens.some((i) => i.tipo === "Mão de obra" && i.valor > 0) && (
+            <details
+              className="rounded-xl border p-4 bg-card"
+              onToggle={(e) => mostrarPrevia(e.currentTarget.open)}
+            >
+              <summary className="cursor-pointer font-semibold">
+                Nota fiscal de serviço (NFS-e)
+              </summary>
+              {previa && <NfsePreparation ordem={ordem} />}
+            </details>
+          )}
         <section id="pagamentos" className={bloco}>
           <h2 className="font-extrabold text-lg">Receber pagamento</h2>
           {erroPagamento ? (

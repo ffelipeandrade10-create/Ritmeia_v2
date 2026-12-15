@@ -117,7 +117,8 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
   }, [ordem.id, versao]);
   const atual = docs.find((d) => d.status !== "cancelado" && d.ambiente === "homologacao");
   const diferente = atual && atual.ordem_revisao !== ordem.revisao;
-  const pronto = config?.ready && config.ambiente === "homologacao";
+  const finalizada = ["Pronta", "Entregue"].includes(ordem.status);
+  const pronto = finalizada && config?.ready && config.ambiente === "homologacao";
   const bloqueado = docs.some(
     (d) => d.status === "emitido" || (d.status === "enviando" && d.id !== atual?.id),
   );
@@ -152,7 +153,8 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
     }
   }
   return (
-    <div className="space-y-2 text-sm">
+    <section className="space-y-2 text-sm">
+      <h3 className="font-bold">NFS-e</h3>
       {estado === "lendo" ? (
         <p role="status">Consultando histórico…</p>
       ) : estado === "erro" ? (
@@ -161,11 +163,26 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
         <>
           {separar(ordem).servicos > 0 && (
             <>
-              {!pronto && (
+              {atual && ["rascunho", "pronto"].includes(atual.status) && (
+                <div className="rounded-lg bg-secondary p-3">
+                  <strong>Rascunho fiscal preparado · Homologação</strong>
+                  <p>Serviços: {moeda(Number(atual.valor_servicos))}</p>
+                  <p>Peças separadas: {moeda(Number(atual.valor_pecas))}</p>
+                  {diferente && <p>A OS mudou depois que este rascunho foi preparado.</p>}
+                </div>
+              )}
+              {!finalizada ? (
                 <p>
-                  Emissão de NFS-e desativada. Faltam a validação fiscal da oficina e a configuração
-                  do emissor. Use apenas cadastros fictícios para testar o rascunho.
+                  A transmissão de teste só fica disponível após a conclusão e a configuração do
+                  emissor. Use dados fictícios.
                 </p>
+              ) : (
+                !pronto && (
+                  <p>
+                    Emissão de NFS-e desativada. Faltam a validação fiscal da oficina e a
+                    configuração do emissor. Use apenas cadastros fictícios para testar o rascunho.
+                  </p>
+                )
               )}
               {bloqueado ? (
                 <p>
@@ -184,7 +201,11 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
                     disabled={ocupado}
                     onClick={() => agir(false)}
                   >
-                    {atual ? "Atualizar rascunho de teste" : "Salvar rascunho de NFS-e"}
+                    {atual
+                      ? "Atualizar rascunho fiscal"
+                      : finalizada
+                        ? "Salvar rascunho de NFS-e"
+                        : "Preparar NFS-e"}
                   </button>
                 )
               ) : (
@@ -225,6 +246,6 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
       >
         Atualizar histórico fiscal
       </button>
-    </div>
+    </section>
   );
 }
