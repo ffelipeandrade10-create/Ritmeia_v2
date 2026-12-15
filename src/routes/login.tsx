@@ -25,6 +25,7 @@ function Login() {
   const { next } = Route.useSearch();
   const [modo, setModo] = useState<"entrar" | "criar">("entrar");
   const [email, setEmail] = useState("");
+  const [mostrar, alternar] = useState(false);
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -108,11 +109,17 @@ function Login() {
           <RitmeiaBrand />
           <h1 className="sr-only">Ritmeia</h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Organização e automação para a rotina da sua oficina funcionar com mais clareza.
+            {modo === "entrar"
+              ? "Entre para acompanhar os serviços da sua oficina."
+              : "Crie a conta da sua oficina com e-mail e senha."}
           </p>
         </div>
         <form onSubmit={enviar} className="flex flex-col gap-3">
+          <label htmlFor="email" className="text-sm font-semibold">
+            E-mail
+          </label>
           <input
+            id="email"
             type="email"
             required
             aria-label="E-mail"
@@ -122,13 +129,27 @@ function Login() {
             onChange={(e) => setEmail(e.target.value)}
             className="h-12 rounded-xl border border-input bg-background px-3 text-base"
           />
+          <div className="flex items-center justify-between">
+            <label htmlFor="senha" className="text-sm font-semibold">
+              Senha
+            </label>
+            <button
+              className="text-accent font-bold text-sm min-h-11 px-2"
+              type="button"
+              aria-pressed={mostrar}
+              onClick={() => alternar(!mostrar)}
+            >
+              {mostrar ? "Ocultar senha" : "Mostrar senha"}
+            </button>
+          </div>
           <input
-            type="password"
+            id="senha"
+            type={mostrar ? "text" : "password"}
             required
             minLength={6}
             aria-label="Senha"
             autoComplete={modo === "entrar" ? "current-password" : "new-password"}
-            placeholder="Senha"
+            placeholder={modo === "entrar" ? "Sua senha" : "Mínimo de 6 caracteres"}
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
             className="h-12 rounded-xl border border-input bg-background px-3 text-base"

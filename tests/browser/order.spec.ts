@@ -259,6 +259,7 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await page.locator('input[placeholder="Ex.: João Pereira"]').fill("Cliente de teste");
   await page.locator("form select").selectOption("Motosserra");
   await page.locator('textarea[placeholder="O que o cliente relatou"]').fill("Motor não liga");
+  await page.getByText("Fotos e acessórios", { exact: true }).click();
   await page.getByLabel("Acessórios entregues").fill("Lâmina e cinto");
   await page.getByLabel("Fotos da entrada").setInputFiles({
     name: "teste.png",
@@ -495,11 +496,17 @@ test("equipe e assistente local em tela pequena", async ({ page }) => {
   const perguntar = page.getByLabel("Pergunta sobre as ordens");
   await perguntar.fill("Quantas peças em atraso?");
   await perguntar.press("Enter");
-  await expect(page.locator("details")).toContainText("Aguardando peças · 0");
-  await expect(page.locator("details")).toContainText("Serviços atrasados · 0");
+  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
+    "Aguardando peças · 0",
+  );
+  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
+    "Serviços atrasados · 0",
+  );
   await perguntar.fill("registrar pagamento");
   await perguntar.press("Enter");
-  await expect(page.locator("details")).toContainText("Pergunte sobre");
+  await expect(page.locator("details").filter({ hasText: "Assistente local" })).toContainText(
+    "Pergunte sobre",
+  );
   await page.getByRole("link", { name: "Equipe", exact: true }).click();
   await page.getByLabel("Nome na equipe").fill("Teste");
   await page.getByText("Gerar convite").click();
@@ -510,5 +517,60 @@ test("equipe e assistente local em tela pequena", async ({ page }) => {
   await page.getByLabel("Novo andamento de OS-0123").selectOption("Pronta");
   await page.getByText("Salvar andamento").click();
   await expect(page.getByText(/Pronta · Sem prazo/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("primeiro atendimento, menu, prazos e correção do nome no celular", async ({ page }) => {
+  const user = await autenticarTeste(page);
+  const ordens = ["Hoje", "Antiga", "Retirada"].map((cliente, i) => ({
+    id: "ordem" + i,
+    user_id: user.id,
+    numero: "OS-000" + i,
+    cliente,
+    tipo_maquina: "Gerador",
+    problema: "Teste",
+    criada_em: new Date().toISOString(),
+    prazo: i === 0 ? new Date().toISOString() : "2020-01-01T12:00:00Z",
+    status: i === 2 ? "Pronta" : "Recebida",
+    revisao: 0,
+    historico: [],
+    itens: [],
+    pagamentos: [],
+  }));
+  await page.route("https://example.supabase.co/**", (route) =>
+    route.fulfill({
+      json: new URL(route.request().url()).pathname === "/rest/v1/ordens" ? ordens : [],
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await page.getByText("Como fazer o primeiro atendimento?").click();
+  await expect(page.getByText(/A ordem de serviço \(OS\) ganha/)).toBeVisible();
+  await page.getByRole("link", { name: /Prazo hoje/ }).click();
+  await expect(page.getByLabel("Mostrar ordens")).toHaveValue("Para hoje");
+  await expect(page.getByText("Hoje", { exact: true })).toBeVisible();
+  await expect(page.getByText("Antiga", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Mostrar ordens").selectOption("Atrasadas");
+  await expect(page.getByText("Antiga", { exact: true })).toBeVisible();
+  await expect(page.getByText("Retirada", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await expect(page.getByText("Retirada", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  const menu = page.getByRole("dialog");
+  await expect(menu.getByRole("link", { name: "Equipe" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Estoque e custos" })).toBeVisible();
+  await menu.getByRole("link", { name: "Nova entrada" }).click();
+  const nome = page.getByLabel("Nome do cliente");
+  await nome.fill("Joao");
+  await page.getByLabel("Tipo de máquina").selectOption("Gerador");
+  await expect(page.getByLabel("Modelo", { exact: true })).not.toBeVisible();
+  await page.getByText("Marca, modelo e número de série", { exact: true }).click();
+  await page.getByLabel("Modelo", { exact: true }).fill("Teste 5");
+  await nome.fill("João");
+  await expect(page.getByLabel("Tipo de máquina")).toHaveValue("Gerador");
+  await expect(page.getByLabel("Modelo", { exact: true })).toHaveValue("Teste 5");
+  await page.getByRole("button", { name: "Salvar entrada" }).click();
+  await expect(page.getByLabel("Problema relatado")).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

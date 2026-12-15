@@ -508,6 +508,6 @@ export const dataCurta = (iso?: string) =>
 
 export const atrasada = (o: Ordem) =>
   !!o.prazo &&
-  new Date(o.prazo).getTime() < Date.now() &&
+  new Date(o.prazo).getTime() < new Date().setHours(0, 0, 0, 0) &&
   o.status !== "Pronta" &&
   o.status !== "Entregue";

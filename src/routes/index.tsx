@@ -6,13 +6,15 @@ import {
   Wrench,
   Search,
   PackageCheck,
-  ArrowUpRight,
   ChevronRight,
   ClipboardList,
+  CalendarDays,
+  Boxes,
+  UsersRound,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
-import { atrasada, carregarExemplos, dataCurta, useOrdens } from "@/lib/oficina-store";
+import { atrasada, dataCurta, useOrdens } from "@/lib/oficina-store";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -43,70 +45,110 @@ function Painel() {
   const prontas = ordens.filter((o) => o.status === "Pronta");
   const atrasadas = ordens.filter(atrasada);
 
+  const ativas = ordens.filter((o) => o.status !== "Entregue");
+  const hoje = new Date();
+  const paraHoje = ativas.filter(
+    (o) =>
+      o.status !== "Pronta" && o.prazo && new Date(o.prazo).toDateString() === hoje.toDateString(),
+  );
   const cards = [
-    { label: "Em manutenção", n: emManutencao.length, icon: Wrench, cor: "text-primary" },
-    { label: "Aguardando diagnóstico", n: diagnostico.length, icon: Search, cor: "text-primary" },
-    { label: "Prontas p/ retirada", n: prontas.length, icon: PackageCheck, cor: "text-accent" },
     {
-      label: "Serviços atrasados",
+      label: "Em atraso",
       n: atrasadas.length,
       icon: AlertTriangle,
-      cor: "text-destructive",
+      etapa: "Atrasadas",
+      cor: atrasadas.length ? "text-destructive bg-destructive/10" : "bg-secondary",
+    },
+    {
+      label: "Prazo hoje",
+      n: paraHoje.length,
+      icon: CalendarDays,
+      etapa: "Para hoje",
+      cor: "bg-secondary",
+    },
+    {
+      label: "Em manutenção",
+      n: emManutencao.length,
+      icon: Wrench,
+      etapa: "Em manutenção",
+      cor: "bg-secondary",
+    },
+    {
+      label: "Para retirar",
+      n: prontas.length,
+      icon: PackageCheck,
+      etapa: "Pronta",
+      cor: "text-success bg-success/10",
     },
   ];
-
-  const ativas = ordens.filter((o) => o.status !== "Entregue");
-
-  const agora = new Date();
-  const data = agora.toLocaleDateString("pt-BR", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
-
+  const prioridade = ativas
+    .sort(
+      (a, b) =>
+        (a.status === "Pronta" ? Infinity : Date.parse(a.prazo || "") || Infinity) -
+        (b.status === "Pronta" ? Infinity : Date.parse(b.prazo || "") || Infinity),
+    )
+    .slice(0, 5);
   return (
-    <AppShell title="Painel da oficina" subtitle="Sua operação em um só lugar">
-      <section className="mb-5 overflow-hidden rounded-[26px] border border-border bg-card px-5 py-6 text-foreground shadow-[0_18px_45px_rgba(31,35,40,0.06)] sm:px-7 sm:py-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="rounded-full border border-accent/25 bg-accent/8 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-accent">
-            Visão geral
-          </span>
-          <span className="text-xs font-medium capitalize text-muted-foreground">{data}</span>
-        </div>
-        <h2 className="mt-5 max-w-lg text-[27px] font-extrabold leading-tight tracking-tight sm:text-3xl">
-          {atrasadas.length > 0
-            ? `${atrasadas.length} ${atrasadas.length === 1 ? "serviço precisa" : "serviços precisam"} de atenção.`
-            : "Sua oficina, no ritmo certo."}
-        </h2>
-        <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
-          Acompanhe as máquinas, os prazos e as próximas entregas sem perder o controle.
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+    <AppShell
+      title="Início"
+      subtitle={hoje.toLocaleDateString("pt-BR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })}
+    >
+      <section className="mb-5 rounded-3xl border bg-card shadow-sm p-4 sm:p-6">
+        <h2 className="mb-4 text-xl font-extrabold tracking-tight">O que você quer fazer?</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
           <Link
             to="/nova"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-extrabold text-accent-foreground transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-3 rounded-2xl bg-accent text-accent-foreground font-bold p-4 hover:opacity-90"
           >
-            <Plus className="h-5 w-5" /> Nova entrada
+            <Plus size={23} />
+            Nova entrada
+            <ChevronRight className="ml-auto" size={18} />
           </Link>
           <Link
             to="/ordens"
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-border bg-background px-5 text-sm font-bold text-foreground transition-colors hover:bg-secondary"
+            className="inline-flex items-center gap-3 rounded-2xl bg-secondary font-bold p-4 hover:bg-muted"
           >
-            Ver ordens <ArrowUpRight className="h-4 w-4" />
+            <Search size={21} />
+            Buscar uma ordem
+            <ChevronRight className="ml-auto" size={18} />
           </Link>
-          <Link
-            to="/estoque"
-            className="inline-flex min-h-12 items-center rounded-xl border px-5 font-semibold"
-          >
+        </div>
+        <div className="flex flex-wrap gap-x-5 mt-2 text-sm font-semibold md:hidden">
+          <Link to="/estoque" className="inline-flex items-center min-h-11 gap-2">
+            <Boxes size={18} />
             Estoque e custos
           </Link>
-          <Link
-            to="/equipe"
-            className="inline-flex min-h-12 items-center rounded-xl border px-5 font-semibold"
-          >
+          <Link to="/equipe" className="inline-flex items-center min-h-11 gap-2">
+            <UsersRound size={18} />
             Equipe
           </Link>
         </div>
+        <details className="mt-2 text-sm sm:mt-4">
+          <summary className="cursor-pointer font-bold text-accent py-2">
+            Como fazer o primeiro atendimento?
+          </summary>
+          <ol className="list-decimal pl-5 space-y-2 mt-2 leading-relaxed">
+            <li>
+              Toque em <strong>Nova entrada</strong>. Informe o cliente, a máquina e o problema.
+            </li>
+            <li>
+              Toque em <strong>Salvar entrada</strong>. A ordem de serviço (OS) ganha um número.
+              Você já pode imprimir o comprovante.
+            </li>
+            <li>
+              Em <strong>Ordens</strong>, busque pelo nome ou número. Atualize a etapa e inclua as
+              peças e a mão de obra.
+            </li>
+            <li>
+              Registre o pagamento depois de conferir o recebimento. Ao devolver a máquina, marque{" "}
+              <strong>Entregue</strong>.
+            </li>
+          </ol>
+        </details>
         <AssistenteLocal
           totais={{
             atrasos: atrasadas.length,
@@ -118,28 +160,34 @@ function Painel() {
         />
       </section>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo da oficina">
-        {cards.map((c) => (
-          <div
-            key={c.label}
-            className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(17,29,43,0.025)] sm:p-5"
-          >
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-secondary">
-              <c.icon className={`h-5 w-5 ${c.cor}`} />
-            </span>
-            <p className="mt-4 text-3xl font-extrabold tracking-tight text-foreground">{c.n}</p>
-            <p className="mt-1 text-xs font-semibold text-muted-foreground sm:text-sm">{c.label}</p>
+      {ordens.length > 0 && (
+        <>
+          <h2 className="mb-3 font-bold text-lg">Hoje na oficina</h2>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo da oficina">
+            {cards.map((c) => (
+              <Link
+                key={c.etapa}
+                to="/ordens"
+                search={{ etapa: c.etapa }}
+                className="rounded-2xl border bg-card p-3 hover:border-accent sm:p-4"
+              >
+                <div className="flex items-center gap-2">
+                  <span className={"rounded-xl p-2 " + c.cor}>
+                    <c.icon size={18} />
+                  </span>
+                  <strong className="text-2xl">{c.n}</strong>
+                  <ChevronRight size={16} className="ml-auto text-muted-foreground" />
+                </div>
+                <p className="mt-2 text-sm font-semibold">{c.label}</p>
+              </Link>
+            ))}
           </div>
-        ))}
-      </div>
-
+        </>
+      )}
       <div className="mb-3 mt-8 flex items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Acompanhamento
-          </p>
           <h2 className="mt-1 text-lg font-extrabold tracking-tight text-foreground">
-            Máquinas na oficina
+            Na oficina ({ativas.length})
           </h2>
         </div>
         <Link
@@ -154,27 +202,17 @@ function Painel() {
           <div className="rounded-2xl border border-dashed border-border bg-card p-7 text-sm text-muted-foreground">
             <ClipboardList className="mb-3 h-9 w-9 text-muted-foreground/60" />
             <p className="font-semibold">Nenhuma máquina na oficina no momento.</p>
-            <p className="mt-1 text-xs">
-              Cadastre a primeira ordem para começar a acompanhar os serviços.
-            </p>
-            {ordens.length === 0 ? (
-              <button
-                onClick={carregarExemplos}
-                className="mt-3 rounded-lg border border-input px-4 py-2 font-medium text-foreground"
-              >
-                Carregar ordens de exemplo
-              </button>
-            ) : null}
+            <p className="mt-1 text-xs">Quando chegar uma máquina, toque em Nova entrada.</p>
           </div>
         ) : null}
-        {ativas.map((o) => (
+        {prioridade.map((o) => (
           <Link
             key={o.id}
             to="/ordem/$id"
             params={{ id: o.id }}
             className="group block rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(17,29,43,0.025)] transition-colors hover:border-accent/40 hover:bg-secondary/30 active:bg-secondary sm:p-5"
           >
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-base font-bold text-foreground">{o.cliente}</p>
                 <p className="truncate text-sm text-muted-foreground">
@@ -184,7 +222,7 @@ function Painel() {
               </div>
               <StatusBadge status={o.status} />
             </div>
-            <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+            <p className="mt-3 break-words line-clamp-2 text-sm leading-relaxed text-muted-foreground">
               {o.problema}
             </p>
             {o.prazo ? (

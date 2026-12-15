@@ -1,7 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import { Home, ClipboardList, CalendarDays, Wallet, Users, Plus, LogOut } from "lucide-react";
+import {
+  Home,
+  ClipboardList,
+  CalendarDays,
+  Wallet,
+  Users,
+  Plus,
+  LogOut,
+  Menu,
+  X,
+  Boxes,
+  UsersRound,
+} from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { loadOrdens, limparOrdens, selecionarUsuario } from "@/lib/oficina-store";
 import { loadClientes, limparClientes, selecionarUsuarioClientes } from "@/lib/clientes-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,6 +27,11 @@ const nav = [
   { to: "/financeiro", label: "Financeiro", icon: Wallet },
 ] as const;
 
+const atalhos = [
+  ...nav,
+  { to: "/estoque", label: "Estoque e custos", icon: Boxes },
+  { to: "/equipe", label: "Equipe", icon: UsersRound },
+] as const;
 function irParaLogin() {
   const next = window.location.pathname + window.location.search;
   window.location.href = "/login?next=" + encodeURIComponent(next);
@@ -29,6 +46,7 @@ export function AppShell({
   subtitle?: string;
   children: ReactNode;
 }) {
+  const menu = useRef<HTMLDialogElement>(null);
   const [pronto, setPronto] = useState(false);
   const [erroCarga, setErroCarga] = useState("");
   const [carregando, setCarregando] = useState(false);
@@ -127,7 +145,7 @@ export function AppShell({
       >
         Pular para o conteúdo
       </a>
-      <aside className="hidden w-[272px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen">
+      <aside className="hidden overflow-y-auto w-[238px] lg:w-[264px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen">
         <Link
           to="/"
           className="flex items-center gap-3 rounded-2xl px-3 py-3"
@@ -135,11 +153,11 @@ export function AppShell({
         >
           <RitmeiaBrand />
         </Link>
-        <p className="mb-3 mt-10 px-4 text-[11px] font-bold uppercase tracking-[0.15em] text-sidebar-foreground/50">
+        <p className="mb-2 mt-4 px-4 text-[11px] font-bold uppercase tracking-[0.15em] text-sidebar-foreground/50">
           Área de trabalho
         </p>
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
-          {nav.map((n) => (
+          {atalhos.map((n) => (
             <Link
               key={n.to}
               to={n.to}
@@ -153,12 +171,12 @@ export function AppShell({
         </nav>
         <Link
           to="/nova"
-          className="mt-6 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sidebar-primary px-3 py-3 text-sm font-extrabold text-sidebar-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-primary"
+          className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sidebar-primary px-3 py-3 text-sm font-extrabold text-sidebar-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-primary"
         >
           <Plus className="h-5 w-5" /> Nova ordem de serviço
         </Link>
-        <div className="mt-auto border-t border-sidebar-border pt-5">
-          <p className="px-4 text-xs text-sidebar-foreground/55">Seu espaço de trabalho</p>
+        <div className="mt-4 border-t border-sidebar-border pt-5">
+          <p className="px-4 text-xs text-sidebar-foreground/55">Minha conta</p>
           <button
             type="button"
             onClick={sair}
@@ -186,21 +204,63 @@ export function AppShell({
                 <p className="truncate text-xs text-muted-foreground md:text-sm">{subtitle}</p>
               ) : null}
             </div>
-            <Link
-              to="/nova"
-              aria-label="Criar nova ordem de serviço"
-              className="hidden min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-foreground hover:opacity-90 md:inline-flex"
-            >
-              <Plus className="h-4 w-4" /> Nova OS
-            </Link>
             <button
               type="button"
-              onClick={sair}
-              aria-label="Sair da conta"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border text-muted-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring md:hidden"
+              onClick={() => menu.current?.showModal()}
+              aria-haspopup="dialog"
+              className="flex items-center gap-2 min-h-11 px-3 rounded-xl bg-secondary font-bold text-sm md:hidden"
             >
-              <LogOut className="h-5 w-5" />
+              <Menu size={19} /> Menu
             </button>
+            <dialog
+              ref={menu}
+              aria-labelledby="menu-titulo"
+              className="m-auto max-h-[90dvh] w-[min(92vw,24rem)] rounded-3xl bg-card text-foreground p-4 shadow-xl backdrop:bg-black/40"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <h2 id="menu-titulo" className="text-xl font-bold">
+                  Menu da oficina
+                </h2>
+                <button
+                  type="button"
+                  className="inline-flex items-center min-h-11 p-2 gap-2 text-sm"
+                  onClick={() => menu.current?.close()}
+                >
+                  <X size={18} /> Fechar
+                </button>
+              </div>
+              <Link
+                to="/nova"
+                onClick={() => menu.current?.close()}
+                className="mb-2 flex items-center gap-3 rounded-xl bg-accent px-4 min-h-12 font-bold text-accent-foreground"
+              >
+                <Plus size={20} />
+                Nova entrada
+              </Link>
+              {atalhos.map((n) => (
+                <Link
+                  key={n.to}
+                  to={n.to}
+                  onClick={() => menu.current?.close()}
+                  activeOptions={{ exact: n.to === "/" }}
+                  className="flex items-center min-h-12 gap-3 px-4 font-semibold rounded-xl data-[status=active]:bg-secondary"
+                >
+                  <n.icon size={20} />
+                  {n.label}
+                </Link>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  menu.current?.close();
+                  void sair();
+                }}
+                className="w-full flex items-center gap-3 min-h-12 px-4 border-t text-muted-foreground mt-2"
+              >
+                <LogOut size={20} />
+                Sair da conta
+              </button>
+            </dialog>
           </div>
         </header>
         <main

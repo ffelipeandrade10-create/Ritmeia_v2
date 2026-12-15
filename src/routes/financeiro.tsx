@@ -90,11 +90,11 @@ function Financeiro() {
   const cards = [
     ["Recebido no mês", info.recebido, "text-accent"],
     ["A receber", info.aberto, "text-destructive"],
-    ["Orçamentos iniciais", info.orcamentos, "text-muted-foreground"],
-    ["OS com saldo", info.cobrancas.length, "text-foreground"],
+    ["Em orçamento", info.orcamentos, "text-muted-foreground"],
+    ["Ordens a receber", info.cobrancas.length, "text-foreground"],
   ] as const;
   return (
-    <AppShell title="Financeiro" subtitle="Controle mensal de recebimentos e saldos">
+    <AppShell title="Financeiro" subtitle="Recebimentos e valores pendentes">
       <div className="space-y-5">
         <div className={box}>
           <label htmlFor="mes" className="mb-2 block text-sm font-semibold">
@@ -108,20 +108,25 @@ function Financeiro() {
             className={campo + " max-w-xs"}
           />
           <p className="mt-2 text-xs text-muted-foreground">
-            O saldo a receber mostra a situação atual de todas as OS; os recebimentos seguem o mês
-            selecionado.
+            O mês altera só os recebimentos. Os valores em aberto incluem todos os meses.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {cards.map(([nome, valor, cor]) => (
             <div key={nome} className={box + " min-w-0"}>
-              <p className="text-xs text-muted-foreground">{nome}</p>
+              <p className="text-sm text-muted-foreground">{nome}</p>
               <p className={"mt-2 break-words text-xl font-bold sm:text-2xl " + cor}>
-                {nome === "OS com saldo" ? valor : moeda(valor)}
+                {nome === "Ordens a receber" ? valor : moeda(valor)}
               </p>
             </div>
           ))}
         </div>
+        <a
+          href="#saldos"
+          className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary text-primary-foreground px-4 font-bold"
+        >
+          Ver quem falta pagar
+        </a>
         <section className={box}>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
             Cobranças
@@ -213,7 +218,7 @@ function Financeiro() {
             ))}
           </div>
         </section>
-        <section className={box}>
+        <section id="saldos" className={box + " scroll-mt-32"}>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
             Pendências
           </p>

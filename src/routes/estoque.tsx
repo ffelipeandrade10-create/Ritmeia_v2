@@ -198,9 +198,9 @@ function Estoque() {
         </div>
       )}
       <section className={bloco}>
-        <h2 className="font-bold">Lançamento</h2>
+        <h2 className="font-bold text-lg">O que você quer registrar?</h2>
         <label>
-          Operação
+          <span className="sr-only">Operação</span>
           <select
             className={campo}
             value={acao}
@@ -218,6 +218,19 @@ function Estoque() {
             <option value="despesa">Registrar despesa</option>
           </select>
         </label>
+        <p className="text-sm text-muted-foreground">
+          {
+            {
+              peca: "Primeiro cadastre a peça. Depois escolha Entrada de peças para informar a quantidade.",
+              fornecedor: "Salve os dados de quem vende as peças para a oficina.",
+              entrada: "Informe quantas peças chegaram e o preço de cada uma.",
+              saida:
+                "Registre as peças usadas no serviço. Adicionar um item à ordem não altera o estoque.",
+              despesa:
+                "Inclua gastos como aluguel e luz. Não repita o custo das peças lançadas no estoque.",
+            }[acao]
+          }
+        </p>
         <form key={acao} onSubmit={salvar} className="space-y-2">
           {["peca", "fornecedor", "despesa"].includes(acao) && (
             <label>

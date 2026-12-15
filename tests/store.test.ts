@@ -156,3 +156,16 @@ test("rejects invalid money before touching the RPC", async () => {
   await expect(store.registrarPagamento(row(1).id, -1, "Pix")).rejects.toThrow();
   expect(rpcIds).toHaveLength(0);
 });
+
+test("prazo sem horário vale até o final do dia e não inclui máquinas prontas", async () => {
+  store.selecionarUsuario("user-a");
+  rows = [row(1)];
+  await store.loadOrdens();
+  const ordem = store.useOrdens()[0];
+  const dia = new Date();
+  dia.setHours(0, 0, 0, 0);
+  expect(store.atrasada({ ...ordem, prazo: dia.toISOString() })).toBe(false);
+  dia.setDate(dia.getDate() - 1);
+  expect(store.atrasada({ ...ordem, prazo: dia.toISOString() })).toBe(true);
+  expect(store.atrasada({ ...ordem, prazo: dia.toISOString(), status: "Pronta" })).toBe(false);
+});

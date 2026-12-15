@@ -71,7 +71,7 @@ function Clientes() {
   }
 
   return (
-    <AppShell title="Clientes" subtitle="Cadastros reutilizáveis e histórico">
+    <AppShell title="Clientes" subtitle="Encontre um cliente ou adicione um novo">
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
           <label className="relative block">
@@ -83,17 +83,18 @@ function Clientes() {
             <input
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por nome, telefone, CPF/CNPJ ou e-mail..."
+              placeholder="Nome, telefone ou documento"
               className={campo + " pl-11"}
             />
           </label>
           <button
             type="button"
+            aria-expanded={novo}
             onClick={() => setNovo((valor) => !valor)}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent px-5 font-bold text-accent-foreground"
           >
-            <Plus className="h-5 w-5" />
-            Novo cliente
+            {!novo && <Plus className="h-5 w-5" />}
+            {novo ? "Fechar cadastro" : "Novo cliente"}
           </button>
         </div>
 
@@ -111,38 +112,50 @@ function Clientes() {
               dados.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <input
-                required
-                aria-label="Nome do cliente"
-                placeholder="Nome ou razão social *"
-                className={campo}
-                value={form.nome}
-                onChange={(e) => setForm((p) => ({ ...p, nome: e.target.value }))}
-              />
-              <input
-                aria-label="Telefone do cliente"
-                inputMode="tel"
-                placeholder="Telefone"
-                className={campo}
-                value={form.telefone}
-                onChange={(e) => setForm((p) => ({ ...p, telefone: e.target.value }))}
-              />
-              <input
-                aria-label="CPF ou CNPJ"
-                inputMode="numeric"
-                placeholder="CPF ou CNPJ"
-                className={campo}
-                value={form.documento}
-                onChange={(e) => setForm((p) => ({ ...p, documento: e.target.value }))}
-              />
-              <input
-                aria-label="E-mail do cliente"
-                type="email"
-                placeholder="E-mail"
-                className={campo}
-                value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-              />
+              <label className="grid gap-1 text-sm font-semibold">
+                Nome ou razão social *
+                <input
+                  required
+                  aria-label="Nome do cliente"
+                  placeholder="Nome ou razão social *"
+                  className={campo}
+                  value={form.nome}
+                  onChange={(e) => setForm((p) => ({ ...p, nome: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Telefone
+                <input
+                  aria-label="Telefone do cliente"
+                  inputMode="tel"
+                  placeholder="Telefone"
+                  className={campo}
+                  value={form.telefone}
+                  onChange={(e) => setForm((p) => ({ ...p, telefone: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                CPF ou CNPJ
+                <input
+                  aria-label="CPF ou CNPJ"
+                  autoCapitalize="characters"
+                  placeholder="CPF ou CNPJ"
+                  className={campo}
+                  value={form.documento}
+                  onChange={(e) => setForm((p) => ({ ...p, documento: e.target.value }))}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                E-mail
+                <input
+                  aria-label="E-mail do cliente"
+                  type="email"
+                  placeholder="E-mail"
+                  className={campo}
+                  value={form.email}
+                  onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                />
+              </label>
             </div>
             {erro ? (
               <p role="alert" className="mt-3 text-sm font-semibold text-destructive">
@@ -158,6 +171,7 @@ function Clientes() {
               </button>
               <button
                 type="button"
+                aria-expanded={novo}
                 onClick={() => setNovo(false)}
                 className="min-h-11 rounded-xl border border-input px-5 font-semibold"
               >

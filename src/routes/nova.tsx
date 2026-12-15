@@ -86,7 +86,7 @@ function abrirRascunho(chave: string) {
 }
 function Nova() {
   return (
-    <AppShell title="Nova entrada" subtitle="Cliente e máquina sem redigitação">
+    <AppShell title="Nova entrada" subtitle="Só três campos obrigatórios">
       <EntradaAutenticada />
     </AppShell>
   );
@@ -193,6 +193,10 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   function trocarCliente(value: string) {
     setBuscaCliente(value);
+    if (!clienteId && !equipamentoId) {
+      setF((p) => ({ ...p, cliente: value }));
+      return;
+    }
     setClienteId("");
     setEquipamentoId("");
     setF((p) => ({
@@ -226,7 +230,13 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     if (!f.cliente.trim() || !f.tipoMaquina.trim() || !f.problema.trim()) {
-      setErro("Preencha cliente, tipo de máquina e problema relatado.");
+      const faltou = !f.cliente.trim()
+        ? "busca-cliente"
+        : !f.tipoMaquina
+          ? "tipo-maquina"
+          : "problema";
+      document.getElementById(faltou)?.focus();
+      setErro("Preencha o nome, o tipo de máquina e o problema para salvar.");
       return;
     }
     if (salvando || preparando) return;
@@ -304,49 +314,29 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
 
   return (
     <form onSubmit={salvar} className="mx-auto max-w-2xl space-y-5">
-      {(f.cliente || f.problema || f.acessorios || fotos.length > 0) && (
-        <button
-          type="button"
-          className="min-h-11 font-semibold text-muted-foreground"
-          disabled={salvando || preparando}
-          onClick={() => {
-            if (!window.confirm("Descartar os dados e as fotos deste rascunho?")) return;
-            try {
-              sessionStorage.removeItem(chave);
-            } catch {
-              setErro("Não foi possível apagar o rascunho nesta aba.");
-              return;
-            }
-            reiniciar();
-          }}
-        >
-          Descartar rascunho
-        </button>
-      )}
+      <p className="text-sm text-muted-foreground">
+        Preencha os campos com <strong>*</strong>. Fotos e acessórios são opcionais e só podem ser
+        incluídos na entrada.
+      </p>
       <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Cliente
-          </p>
-          <h2 className="mt-1 text-lg font-extrabold tracking-tight">
-            Buscar cadastro ou criar automaticamente
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Cliente recorrente: selecione e a Ritmeia reaproveita os dados. Cliente novo: digite o
-            nome e o cadastro será salvo junto com a primeira OS.
-          </p>
+        <div className="mb-3">
+          <h2 className="text-lg font-extrabold tracking-tight">1. Quem trouxe a máquina?</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Busque por nome, telefone ou documento. Para um cliente novo, digite o nome.
+          </p>{" "}
         </div>
 
         <div className="relative">
           <label className={rotulo} htmlFor="busca-cliente">
-            Nome, telefone ou CPF/CNPJ *
+            Nome do cliente *
           </label>
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-3.5 left-4 h-5 w-5 text-muted-foreground"
+            className="pointer-events-none absolute top-10 left-4 h-5 w-5 text-muted-foreground"
           />
           <input
             id="busca-cliente"
+            required
             className={campo + " pl-11"}
             autoComplete="off"
             value={buscaCliente}
@@ -415,11 +405,8 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Máquina
-          </p>
-          <h2 className="mt-1 text-lg font-extrabold tracking-tight">Equipamento recebido</h2>
+        <div className="mb-3">
+          <h2 className="text-lg font-extrabold tracking-tight">2. Qual é a máquina?</h2>{" "}
         </div>
 
         {clienteId && maquinas.length ? (
@@ -452,18 +439,22 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           </div>
         ) : null}
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div>
           <div>
             <label className={rotulo} htmlFor="tipo-maquina">
               Tipo de máquina *
             </label>
             <select
               id="tipo-maquina"
+              required
               className={campo}
               value={f.tipoMaquina}
               onChange={set("tipoMaquina")}
             >
               <option value="">Selecione</option>
+              {f.tipoMaquina && !tipos.includes(f.tipoMaquina) && (
+                <option value={f.tipoMaquina}>{f.tipoMaquina}</option>
+              )}
               {tipos.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -471,49 +462,62 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
               ))}
             </select>
           </div>
-          <div>
-            <label className={rotulo}>Marca</label>
-            <input className={campo} value={f.marca} onChange={set("marca")} />
-          </div>
-          <div>
-            <label className={rotulo}>Modelo</label>
-            <input className={campo} value={f.modelo} onChange={set("modelo")} />
-          </div>
-          <div>
-            <label className={rotulo}>Número de série</label>
-            <input className={campo} value={f.serie} onChange={set("serie")} />
-          </div>
+          <details
+            className="mt-2"
+            open={Boolean(inicial.f.marca || inicial.f.modelo || inicial.f.serie || equipamentoId)}
+          >
+            <summary className="text-sm text-accent py-3 font-bold cursor-pointer">
+              Marca, modelo e número de série
+            </summary>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className={rotulo} htmlFor="marca">
+                  Marca
+                </label>
+                <input className={campo} id="marca" value={f.marca} onChange={set("marca")} />
+              </div>
+              <div>
+                <label className={rotulo} htmlFor="modelo">
+                  Modelo
+                </label>
+                <input className={campo} id="modelo" value={f.modelo} onChange={set("modelo")} />
+              </div>
+              <div>
+                <label className={rotulo} htmlFor="serie">
+                  Número de série
+                </label>
+                <input className={campo} id="serie" value={f.serie} onChange={set("serie")} />
+              </div>
+            </div>
+          </details>
         </div>
-
         {!equipamentoId ? (
-          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl bg-secondary/55 p-3">
+          <label className="mt-2 flex cursor-pointer items-start gap-3 py-2">
             <input
               type="checkbox"
               checked={salvarMaquina}
               onChange={(e) => setSalvarMaquina(e.target.checked)}
-              className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
+              className="h-5 w-5 shrink-0 accent-[var(--color-accent)]"
             />
             <span>
               <span className="block text-sm font-bold">Salvar máquina no cadastro do cliente</span>
-              <span className="block text-xs text-muted-foreground">
-                Na próxima visita, tipo, marca, modelo e série poderão ser preenchidos com um toque.
-              </span>
             </span>
           </label>
         ) : null}
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
-        <div className="mb-4">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
-            Serviço
-          </p>
-          <h2 className="mt-1 text-lg font-extrabold tracking-tight">Entrada da ordem</h2>
+        <div className="mb-3">
+          <h2 className="text-lg font-extrabold tracking-tight">3. O que aconteceu?</h2>{" "}
         </div>
         <div className="space-y-4">
           <div>
-            <label className={rotulo}>Problema relatado *</label>
+            <label className={rotulo} htmlFor="problema">
+              Problema relatado *
+            </label>
             <textarea
+              id="problema"
+              required
               className={campo}
               rows={3}
               value={f.problema}
@@ -521,23 +525,43 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
               placeholder="O que o cliente relatou"
             />
           </div>
-          <div>
-            <label className={rotulo}>Prazo de conclusão</label>
-            <input className={campo} type="date" value={f.prazo} onChange={set("prazo")} />
-          </div>
-          <div>
-            <label className={rotulo}>Observações</label>
-            <textarea
-              className={campo}
-              rows={2}
-              value={f.observacoes}
-              onChange={set("observacoes")}
-            />
-          </div>
+          <details open={Boolean(inicial.f.prazo || inicial.f.observacoes)}>
+            <summary className="text-accent font-bold cursor-pointer text-sm py-3">
+              Prazo e observações
+            </summary>
+            <div className="mb-3">
+              <label className={rotulo} htmlFor="prazo">
+                Prazo de conclusão
+              </label>
+              <input
+                className={campo}
+                type="date"
+                id="prazo"
+                value={f.prazo}
+                onChange={set("prazo")}
+              />
+            </div>
+            <div>
+              <label className={rotulo} htmlFor="observacoes">
+                Observações
+              </label>
+              <textarea
+                className={campo}
+                rows={2}
+                id="observacoes"
+                value={f.observacoes}
+                onChange={set("observacoes")}
+              />
+            </div>
+          </details>
         </div>
       </section>
 
-      <section className="space-y-3 rounded-2xl border bg-card p-4">
+      <details
+        className="space-y-3 rounded-2xl border bg-card px-4 py-1"
+        open={Boolean(inicial.f.acessorios || inicial.fotos.length)}
+      >
+        <summary className="py-3 cursor-pointer font-bold">Fotos e acessórios</summary>
         <label className={rotulo}>
           Acessórios entregues
           <textarea
@@ -591,13 +615,13 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
             </button>
           </div>
         ))}
-        <p role="status">
-          {avisoRascunho ||
-            (preparando
-              ? "Preparando fotos…"
-              : "O rascunho fica nesta aba até salvar a entrada ou sair da conta.")}
-        </p>
-      </section>
+      </details>
+      <p role="status" className="text-sm text-muted-foreground">
+        {avisoRascunho ||
+          (preparando
+            ? "Preparando fotos…"
+            : "O rascunho fica nesta aba até salvar a entrada ou sair da conta.")}
+      </p>
       {erro ? (
         <p role="alert" className="text-sm font-semibold text-destructive">
           {erro}
@@ -609,11 +633,30 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
         disabled={salvando || preparando}
         className="min-h-14 w-full rounded-2xl bg-accent px-4 py-4 text-base font-extrabold text-accent-foreground shadow-sm disabled:opacity-50 active:opacity-90"
       >
-        {salvando ? "Salvando cliente, máquina e OS..." : "Salvar entrada"}
+        {salvando ? "Salvando entrada…" : "Salvar entrada"}
       </button>
       <p className="pb-4 text-center text-xs text-muted-foreground">
         O número da OS, a data e a hora são gerados automaticamente.
       </p>
+      {(Object.values(f).some(Boolean) || fotos.length > 0) && (
+        <button
+          type="button"
+          className="block mx-auto min-h-11 font-semibold text-muted-foreground"
+          disabled={salvando || preparando}
+          onClick={() => {
+            if (!window.confirm("Descartar os dados e as fotos deste rascunho?")) return;
+            try {
+              sessionStorage.removeItem(chave);
+            } catch {
+              setErro("Não foi possível apagar o rascunho nesta aba.");
+              return;
+            }
+            reiniciar();
+          }}
+        >
+          Descartar rascunho
+        </button>
+      )}
     </form>
   );
 }

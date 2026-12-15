@@ -91,6 +91,21 @@ function Detalhe() {
           <ArrowLeft className="h-4 w-4" /> Todas as ordens
         </Link>
 
+        <nav aria-label="Ir para uma parte da ordem" className="flex flex-wrap gap-2">
+          {[
+            ["andamento", "Etapa"],
+            ["itens", "Peças e serviços"],
+            ["pagamentos", "Pagamentos"],
+          ].map(([id, nome]) => (
+            <a
+              key={id}
+              href={"#" + id}
+              className="rounded-xl border bg-card px-3 min-h-11 inline-flex items-center text-sm font-semibold"
+            >
+              {nome}
+            </a>
+          ))}
+        </nav>
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />
 
         <section className={bloco}>
@@ -100,8 +115,11 @@ function Detalhe() {
             </p>
             <StatusBadge status={ordem.status} />
           </div>
-          <label className="mb-1 mt-4 block text-sm font-semibold">Alterar status</label>
+          <label htmlFor="andamento" className="mb-1 mt-4 block text-sm font-semibold">
+            Em que etapa está o serviço?
+          </label>
           <select
+            id="andamento"
             className={campo}
             value={ordem.status}
             disabled={salvandoOrdem || salvandoPagamento}
@@ -115,6 +133,9 @@ function Detalhe() {
               </option>
             ))}
           </select>
+          <p className="text-sm mt-2 text-muted-foreground">
+            A mudança é salva ao escolher a etapa. Marque Entregue quando devolver a máquina.
+          </p>
         </section>
 
         <section className={bloco}>
@@ -176,7 +197,7 @@ function Detalhe() {
             Salvando alteração...
           </p>
         ) : null}
-        <section className={bloco}>
+        <section id="itens" className={bloco}>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
             Serviço
           </p>
@@ -272,7 +293,7 @@ function Detalhe() {
 
         <CobrancaAssistida ordem={ordem} />
 
-        <section className={bloco}>
+        <section id="pagamentos" className={bloco}>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
             Financeiro
           </p>
@@ -350,8 +371,8 @@ function Detalhe() {
           </p>
         </section>
 
-        <section className={bloco}>
-          <h2 className="mb-2 font-bold">Excluir ordem</h2>
+        <details className={bloco}>
+          <summary className="font-semibold cursor-pointer">Opções de exclusão</summary>
           <p className="mb-3 text-xs text-muted-foreground">
             A exclusão é irreversível. Ordens com pagamentos não podem ser excluídas.
           </p>
@@ -368,7 +389,7 @@ function Detalhe() {
           >
             Excluir ordem sem pagamentos
           </button>
-        </section>
+        </details>
 
         <section className={bloco}>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-accent">
