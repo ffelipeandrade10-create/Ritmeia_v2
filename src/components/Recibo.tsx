@@ -76,7 +76,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
   const anterior = useRef(pronto);
   const [mensagem, informar] = useState("");
   async function entregar(acao: "imprimir" | "copiar" | "whatsapp") {
-    if (!pronto || ocupado || !perfil.nome) return;
+    if (!pronto || ocupado || !perfil.nome || !perfil.local) return;
     ocupar(true);
     avisar("");
     informar("");
@@ -281,8 +281,8 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             }}
           >
             <p className="text-sm">
-              Para gerar o recibo, informe o nome da oficina. Ao salvar, os dados e o logotipo ficam
-              disponíveis nos aparelhos conectados à mesma conta.
+              Para gerar o recibo, informe o nome da oficina e a cidade. Ao salvar, os dados e o
+              logotipo ficam disponíveis nos aparelhos conectados à mesma conta.
             </p>
             <label>
               Nome da oficina
@@ -358,7 +358,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             >
               Salvar dados da oficina
             </button>
-            {perfil.nome && (
+            {perfil.nome && perfil.local && (
               <button
                 type="button"
                 disabled={ocupado}

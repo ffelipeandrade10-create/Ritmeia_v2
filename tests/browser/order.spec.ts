@@ -870,6 +870,7 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await expect(page.getByText("Abrir emissor nacional")).toHaveCount(0);
   await expect(page.getByText("Nota de serviço para empresa")).toHaveCount(0);
   await page.getByLabel("Nome da oficina").fill("Oficina QA");
+  await page.getByLabel("Cidade e estado").fill("São Lourenço, MG");
   await page.getByLabel("CNPJ (opcional)").fill("11222333000181");
   await page.getByText("Salvar dados da oficina").click();
   await expect(page.locator("details[open] article")).toContainText("11.222.333/0001-81");
