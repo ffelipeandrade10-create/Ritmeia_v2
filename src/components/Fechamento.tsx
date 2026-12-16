@@ -1,5 +1,4 @@
 import { quitada } from "@/lib/recibo";
-import { EmissaoManual } from "./EmissaoManual";
 import { useState } from "react";
 import { moeda, total, saldo, pago, type Ordem } from "@/lib/oficina-store";
 import { linkWhatsApp } from "@/lib/whatsapp";
@@ -52,7 +51,7 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
           className="text-muted-foreground text-sm rounded-xl px-3 font-semibold disabled:opacity-50"
           onClick={() => abrir(!aberto)}
         >
-          {aberto ? "Fechar prévia fiscal" : "Nota fiscal oficial e outras opções"}
+          {aberto ? "Fechar opções fiscais" : "Peças e histórico fiscal"}
         </button>
         {!pronto && (
           <a
@@ -67,7 +66,6 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
       </div>
       {aberto && (
         <div className="space-y-3">
-          <EmissaoManual key={o.revisao} ordem={o} />
           {pecas > 0 && (
             <div className="rounded-xl border p-3 space-y-2">
               <h3 className="font-bold">Peças · {moeda(pecas)}</h3>

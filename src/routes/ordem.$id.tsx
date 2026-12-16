@@ -1,3 +1,4 @@
+import { EmissaoManual } from "@/components/EmissaoManual";
 import { NfsePreparation } from "@/components/NfsePreparation";
 import { Recibo } from "@/components/Recibo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -168,6 +169,7 @@ function Ficha({ id }: { id: string }) {
             </a>
           ))}
         </nav>
+        {["Pronta", "Entregue"].includes(ordem.status) && <EmissaoManual ordem={ordem} />}
         <Recibo ordem={ordem} />
         {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />

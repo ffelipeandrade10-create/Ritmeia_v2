@@ -842,9 +842,10 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.getByText(/Preencher saldo de/).click();
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
-  await page.getByText("Nota fiscal oficial e outras opções").click();
+  await page.getByText("Peças e histórico fiscal").click();
   await expect(page.getByText("Baixar lista de peças")).toBeVisible();
   await expect(page.getByText("Abrir emissor nacional")).toHaveCount(0);
+  await expect(page.getByText("Nota de serviço para empresa")).toHaveCount(0);
   await page.getByLabel("Nome da oficina").fill("Oficina QA");
   await page.getByLabel("CNPJ (opcional)").fill("11222333000181");
   await page.getByText("Salvar dados da oficina").click();
@@ -903,6 +904,7 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
   const data = new Date().toISOString();
   const os = {
     id: "os-mista",
+    cliente_id: "empresa-qa",
     numero: "OS-0042",
     user_id: user.id,
     cliente: "Ficha QA",
@@ -945,7 +947,21 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
           },
         ]
       : [];
-    const rows = parte === "ordens" ? [os] : parte === "documentos_fiscais" ? docs : [];
+    const rows =
+      parte === "ordens"
+        ? [os]
+        : parte === "clientes"
+          ? [
+              {
+                id: "empresa-qa",
+                user_id: user.id,
+                nome: "Empresa de teste",
+                documento: "11222333000181",
+              },
+            ]
+          : parte === "documentos_fiscais"
+            ? docs
+            : [];
     return r.fulfill({
       json: rows,
       headers: {
@@ -962,7 +978,20 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
   expect(url.pathname).toBe("/5535999990000");
   expect(url.searchParams.get("text")).toContain("380,00");
   expect(url.searchParams.get("text")).not.toContain("Dado interno");
-  await page.getByText("Nota fiscal oficial e outras opções").click();
+  await page.getByText("Nota de serviço para empresa").click();
+  await expect(page.getByLabel("CNPJ da empresa cliente")).toHaveValue("11.222.333/0001-81");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const copiarCnpj = page.getByRole("button", { name: "Copiar CNPJ" });
+  await copiarCnpj.click();
+  await expect(page.getByText(/CNPJ copiado/)).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("11222333000181");
+  await page.getByLabel("CNPJ da empresa cliente").fill("11222333000182");
+  await expect(copiarCnpj).toBeDisabled();
+  await page.getByLabel("CNPJ da empresa cliente").fill("11222333000181");
+  await page.getByText("Primeira vez ou serviço fora da lista?").click();
+  await expect(page.getByText("Serviços Favoritos", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+  await page.getByText("Peças e histórico fiscal").click();
   await expect(page.getByText(/Serviços · R/)).toContainText("150,00");
   await expect(page.getByText(/Peças · R/)).toContainText("230,00");
   const portal = page.getByRole("link", { name: "Abrir emissor nacional" });
