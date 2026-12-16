@@ -1,0 +1,59 @@
+-- Somente no banco efêmero, após as migrações anteriores.
+BEGIN;
+CREATE TABLE auth.users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), invited_at timestamptz, email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+CREATE FUNCTION ritmeia_privado.acesso_por_convite() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
+CREATE TRIGGER ritmeia_oficina BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION ritmeia_privado.acesso_por_convite();
+\ir ../releases/multiempresa.sql
+SET LOCAL ROLE anon;
+DO $$ BEGIN IF public.ritmeia_cadastro()->>'aberto'<>'false' OR has_function_privilege(current_user,'public.ritmeia_conta()','execute') THEN RAISE EXCEPTION 'cadastro'; END IF; END $$;
+RESET ROLE;
+DO $$BEGIN
+ BEGIN INSERT INTO auth.users DEFAULT VALUES; RAISE EXCEPTION 'cadastro deveria estar fechado';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Cadastro por convite%' THEN RAISE; END IF; END;
+END$$;
+UPDATE ritmeia_privado.configuracao SET captcha='apenas-teste-local',cadastro=true,administrador='11111111-1111-4111-8111-111111111111';
+INSERT INTO auth.users(id,email_confirmed_at,raw_user_meta_data) VALUES
+ ('11111111-1111-4111-8111-111111111111',now(),'{"oficina":"Oficina A"}'),
+ ('22222222-2222-4222-8222-222222222222',now(),'{"oficina":"Oficina B","admin":true}'),
+ ('33333333-3333-4333-8333-333333333333',null,'{}');
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE a uuid:='11111111-1111-4111-8111-111111111111';b uuid:='22222222-2222-4222-8222-222222222222';
+ filial uuid; v uuid; os uuid; numero_os text; conv uuid; p uuid:=gen_random_uuid();
+BEGIN
+ PERFORM set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',true);
+ IF ritmeia_privado.atual() IS NOT NULL THEN RAISE EXCEPTION 'sem confirmação'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
+ IF public.ritmeia_conta()->'admin'->>'contas'<>'2' THEN RAISE EXCEPTION 'painel'; END IF;
+ INSERT INTO public.clientes(nome) VALUES ('Teste A');
+ INSERT INTO public.ordens(cliente,tipo_maquina,problema) VALUES('A','Gerador','Relato') RETURNING numero INTO numero_os;
+ IF numero_os<>'OS-0001' THEN RAISE EXCEPTION 'numero inicial'; END IF;
+ filial:=public.ritmeia_nova_oficina('Filial');
+ IF filial IS NULL OR filial=a OR public.ritmeia_nova_oficina('Filial')<>filial THEN RAISE EXCEPTION 'filial'; END IF;
+ PERFORM set_config('request.headers',json_build_object('x-ritmeia-oficina',filial)::text,true);
+ IF EXISTS(SELECT FROM public.clientes) OR EXISTS(SELECT FROM public.ordens) THEN RAISE EXCEPTION 'misturou filiais'; END IF;
+ INSERT INTO public.ordens(cliente,tipo_maquina,problema,itens) VALUES('Filial','Gerador','Problema','[{"valor":80,"tipo":"Peça","descricao":"Filtro"}]') RETURNING id,numero,user_id INTO os,numero_os,v;
+ IF v<>filial OR numero_os<>'OS-0001' THEN RAISE EXCEPTION 'numero da filial'; END IF;
+ INSERT INTO public.pecas_estoque(id,nome,minimo) VALUES(p,'Filtro',1);
+ PERFORM public.ritmeia_movimentar_estoque(gen_random_uuid(),p,'entrada',2,30);
+ PERFORM public.oficinia_registrar_pagamento(os,gen_random_uuid(),40,'Pix');
+ conv:=public.ritmeia_convidar('Técnico','tecnico');
+ PERFORM set_config('request.jwt.claim.sub',b::text,true);
+ IF ritmeia_privado.atual() IS NOT NULL OR EXISTS(SELECT FROM public.ordens) OR EXISTS(SELECT FROM public.pecas_estoque) THEN RAISE EXCEPTION 'oficina indevida'; END IF;
+ PERFORM set_config('request.headers','{}',true);
+ IF public.ritmeia_conta()->>'admin' IS NOT NULL THEN RAISE EXCEPTION 'admin indevido'; END IF;
+ INSERT INTO public.ordens(cliente,tipo_maquina,problema) VALUES('B','Gerador','Relato') RETURNING numero INTO numero_os;
+ IF numero_os<>'OS-0001' THEN RAISE EXCEPTION 'numero B'; END IF;
+ PERFORM public.ritmeia_aceitar_convite(conv);
+ IF (SELECT count(*) FROM public.ritmeia_fila_tecnica(filial,0))<>1 OR EXISTS(SELECT FROM public.ordens WHERE id=os) THEN RAISE EXCEPTION 'fila'; END IF;
+ PERFORM public.ritmeia_status_tecnico(filial,os,(SELECT revisao FROM public.ritmeia_fila_tecnica(filial,0)),'Pronta');
+ PERFORM public.ritmeia_encerrar('EXCLUIR MINHA CONTA');
+ IF EXISTS(SELECT FROM public.ordens) OR EXISTS(SELECT FROM public.ritmeia_fila_tecnica(filial,0)) THEN RAISE EXCEPTION 'encerramento'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
+ PERFORM set_config('request.headers',json_build_object('x-ritmeia-oficina',filial)::text,true);
+ IF NOT EXISTS(SELECT FROM public.ordens WHERE id=os AND status='Pronta' AND jsonb_array_length(pagamentos)=1) THEN RAISE EXCEPTION 'pagamento na filial'; END IF;
+END$$;
+RESET ROLE;
+SELECT ritmeia_privado.copiar();
+DO $$BEGIN IF NOT EXISTS(SELECT FROM ritmeia_privado.copias WHERE jsonb_array_length(dados->'tables'->'oficinas')=3) THEN RAISE EXCEPTION 'backup'; END IF;END $$;
+ROLLBACK;

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias, oficina-netlify]
+    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias, oficina-netlify, fase16-oficinas]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -60,7 +60,7 @@ jobs:
 
 
   container:
-    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify'
+    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -96,7 +96,7 @@ jobs:
 
 
   browser:
-    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify'
+    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -115,6 +115,17 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: Real browser flows with mocked Supabase (no real data)
         run: bunx playwright test
+      - name: Validate isolated workshop sign-up and switching with dummy credentials
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          VITE_TESTE_EMPRESAS: "1"
+          TESTE_EMPRESAS: "1"
+        run: |
+          bun run build
+          bunx playwright test
       - name: Save browser failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
@@ -224,3 +235,5 @@ jobs:
           done
           diff "$RUNNER_TEMP/oficinia_test.sql" "$RUNNER_TEMP/ritmeia_restaurada.sql"
           psql -X -v ON_ERROR_STOP=1 -d ritmeia_restaurada -f supabase/tests/entrada-comprovantes.sql
+      - name: Validate tenants, team roles, payments and backups under rollback
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/multiempresa.sql

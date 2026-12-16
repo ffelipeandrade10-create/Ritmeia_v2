@@ -1,3 +1,4 @@
+import { pessoaDaSessao } from "@/lib/empresa";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -32,6 +33,7 @@ const estados = [
 
 function Equipe() {
   const eu = usuarioDaOficina();
+  const pessoa = pessoaDaSessao() || eu;
   const [recebido] = useState(() => {
     try {
       return sessionStorage.getItem("ritmeia-convite") || "";
@@ -53,7 +55,7 @@ function Equipe() {
   const [inicio, paginar] = useState(0);
   const [fila, setFila] = useState<Fila | null>(null);
   const recarregar = () => reler((v) => v + 1);
-  const oficina = membros.find((m) => m.membro === eu && m.dono === selecao);
+  const oficina = membros.find((m) => m.membro === pessoa && m.dono === selecao);
   useEffect(() => {
     window.addEventListener("focus", recarregar);
     return () => window.removeEventListener("focus", recarregar);
@@ -72,7 +74,7 @@ function Equipe() {
         if (ms.error || cs.error) throw Error();
         setMembros(ms.data);
         setConvites(cs.data.filter((c) => Date.parse(c.expira) > Date.now()));
-        if (!ms.data.some((m) => m.dono === selecao && m.membro === eu)) return;
+        if (!ms.data.some((m) => m.dono === selecao && m.membro === pessoa)) return;
         const res = await supabase.rpc("ritmeia_fila_tecnica", {
           p_dono: selecao,
           p_inicio: inicio,
@@ -91,7 +93,7 @@ function Equipe() {
     return () => {
       ativo = false;
     };
-  }, [versao, selecao, eu, inicio]);
+  }, [versao, selecao, pessoa, inicio]);
   async function executar(fn: () => Promise<string>, falha: string) {
     if (ocupado) return;
     bloquear(true);
@@ -240,7 +242,7 @@ function Equipe() {
             {m.dono === eu ? "Minha equipe" : "Oficina " + m.dono.slice(0, 8)} · {m.nome} ·{" "}
             {perfil(m.funcao)}
           </h3>
-          {m.membro === eu && (
+          {m.membro === pessoa && (
             <button
               className={botao}
               onClick={() => {

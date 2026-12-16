@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./tests/browser",
+  testDir: process.env["TESTE_EMPRESAS"] === "1" ? "./tests/empresa" : "./tests/browser",
   fullyParallel: false,
   retries: 1,
   reporter: "list",

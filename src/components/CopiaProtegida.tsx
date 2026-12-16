@@ -24,7 +24,8 @@ export function CopiaProtegida() {
     arquivo = useRef<HTMLInputElement>(null);
   return (
     <details
-      className="mt-3"
+      id="copia"
+      className="mt-3 scroll-mt-36"
       onToggle={(e) => {
         if (!e.currentTarget.open) {
           e.currentTarget.querySelector("form")?.reset();

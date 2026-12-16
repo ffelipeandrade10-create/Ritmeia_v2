@@ -461,6 +461,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      ritmeia_cadastro: {
+        Args: Record<never, never>;
+        Returns: { aberto: boolean; captcha: string | null };
+      };
+      ritmeia_conta: { Args: Record<never, never>; Returns: import("@/lib/empresa").Conta };
+      ritmeia_nova_oficina: { Args: { p_nome: string }; Returns: string };
+      ritmeia_encerrar: { Args: { p_confirmacao: string }; Returns: undefined };
       ritmeia_estornar_pagamento: {
         Args: { p_ordem: string; p_id: string; p_motivo: string };
         Returns: undefined;

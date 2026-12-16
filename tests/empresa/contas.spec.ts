@@ -1,0 +1,178 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function autenticarTeste(page: Page) {
+  const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const user = {
+    id: userId,
+    aud: "authenticated",
+    role: "authenticated",
+    email: "auditoria@example.com",
+    app_metadata: {},
+    user_metadata: {},
+    created_at: "2026-09-27T12:00:00.000Z",
+  };
+  await page.addInitScript((u) => {
+    const encode = (obj: object) =>
+      btoa(JSON.stringify(obj)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const expiration = Math.floor(Date.now() / 1000) + 7200;
+    const token =
+      encode({ alg: "HS256", typ: "JWT" }) +
+      "." +
+      encode({ sub: u.id, aud: "authenticated", role: "authenticated", exp: expiration }) +
+      ".fakesignature";
+    localStorage.setItem(
+      "sb-example-auth-token",
+      JSON.stringify({
+        access_token: token,
+        refresh_token: "fake-refresh-token",
+        token_type: "bearer",
+        expires_in: 7200,
+        expires_at: expiration,
+        user: u,
+      }),
+    );
+  }, user);
+  return user;
+}
+
+test("cadastro fechado não oferece conta e deixa recuperar senha", async ({ page }) => {
+  await page.route("https://example.supabase.co/**", (r) =>
+    r.fulfill({ json: { aberto: false, captcha: null } }),
+  );
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
+  await expect(page.getByText("Criar minha oficina")).toHaveCount(0);
+  await page.getByText("Esqueci a senha").click();
+  await expect(page.getByText("Enviar link de recuperação")).toBeEnabled();
+});
+test("criar oficina em 320px exige verificação, valida senhas e pede confirmação", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 750 });
+  let cadastro: Record<string, unknown> | undefined;
+  await page.route("https://challenges.cloudflare.com/**", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `window.turnstile={render:(el,opts)=>{el.innerHTML="<button type='button'>Validar simulação</button>";el.firstChild.onclick=()=>opts.callback("teste-captcha");return "mock"},remove:()=>{}}`,
+    }),
+  );
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request();
+    if (req.url().includes("/signup")) {
+      cadastro = req.postDataJSON();
+      return r.fulfill({
+        json: { id: "ficticio", aud: "authenticated", email: "oficina@example.com" },
+      });
+    }
+    return r.fulfill({ json: { aberto: true, captcha: "site-key-de-teste" } });
+  });
+  await page.goto("/login");
+  await page.getByText("Criar minha oficina").click();
+  await page.getByLabel("Seu nome").fill("Teste");
+  await page.getByLabel("Nome da oficina").fill("Oficina QA");
+  await page.getByLabel("E-mail", { exact: true }).fill("oficina@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-ficticia");
+  await page.getByLabel("Repita a senha").fill("incorreta");
+  const enviar = page.getByRole("button", { name: "Criar conta", exact: true });
+  await expect(enviar).toBeDisabled();
+  await page.getByText("Validar simulação").click();
+  await enviar.click();
+  await expect(page.getByText("As senhas precisam ser iguais.")).toBeVisible();
+  expect(cadastro).toBeUndefined();
+  await page.getByLabel("Repita a senha").fill("senha-ficticia");
+  await enviar.click();
+  await expect(page.getByText(/Confira seu e-mail para ativar/)).toBeVisible();
+  expect(cadastro?.data).toEqual({ nome: "Teste", oficina: "Oficina QA" });
+  expect(cadastro?.gotrue_meta_security).toEqual({ captcha_token: "teste-captcha" });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+test("a filial escolhida persiste na aba e não mistura clientes", async ({ page }) => {
+  const u = await autenticarTeste(page);
+  const filial = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  let gravada = false;
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      rota = new URL(req.url()).pathname.split("/").pop();
+    if (rota === "ritmeia_conta")
+      return r.fulfill({
+        json: {
+          oficinas: [
+            { id: u.id, nome: "Principal QA" },
+            ...(gravada ? [{ id: filial, nome: "Filial QA" }] : []),
+          ],
+          exclusao: false,
+          admin: null,
+        },
+      });
+    if (rota === "ritmeia_nova_oficina") {
+      gravada = true;
+      return r.fulfill({ json: filial });
+    }
+    if (rota === "ordens")
+      return r.fulfill({
+        json: [
+          {
+            id: "ordem-qa",
+            numero: "OS-0001",
+            cliente:
+              req.headers()["x-ritmeia-oficina"] === filial
+                ? "Outro cliente QA"
+                : "Primeiro cliente QA",
+            tipo_maquina: "Motor",
+            criada_em: new Date().toISOString(),
+            status: "Recebida",
+            itens: [],
+            pagamentos: [],
+            historico: [],
+          },
+        ],
+      });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Primeiro cliente QA")).toBeVisible();
+  await page.getByRole("button", { name: "Principal QA" }).click();
+  await page.getByText("Criar outra oficina").click();
+  await page.getByLabel("Nome da nova oficina").fill("Filial QA");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByText("Criar e abrir").click();
+  await expect(page.getByText("Outro cliente QA")).toBeVisible();
+  await expect(page.getByText("Primeiro cliente QA")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Outro cliente QA")).toBeVisible();
+  await page.getByRole("button", { name: "Filial QA" }).click();
+  await expect(page.getByText("Administração do Ritmeia")).toHaveCount(0);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: /Principal QA/ }).click();
+  await expect(page.getByText("Primeiro cliente QA")).toBeVisible();
+  await expect(page.getByText("Outro cliente QA")).toHaveCount(0);
+});
+
+test("pedido de exclusão suspende a interface e não consulta registros", async ({ page }) => {
+  await autenticarTeste(page);
+  const leituras: string[] = [];
+  await page.route("https://example.supabase.co/**", (r) => {
+    const rota = new URL(r.request().url()).pathname;
+    if (rota.endsWith("/ritmeia_conta"))
+      return r.fulfill({ json: { oficinas: [], exclusao: true, admin: null } });
+    if (rota.startsWith("/rest/")) leituras.push(rota);
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/financeiro");
+  await expect(page.getByText(/Conta desativada/)).toBeVisible();
+  expect(leituras).toEqual([]);
+});
+test("cadastro indisponível não simula sucesso e pode ser recarregado", async ({ page }) => {
+  let ok = false;
+  await page.route("https://example.supabase.co/**", (r) =>
+    ok
+      ? r.fulfill({ json: { aberto: false, captcha: null } })
+      : r.fulfill({ status: 400, json: { message: "indisponível" } }),
+  );
+  await page.goto("/login");
+  await expect(page.getByText("Falha de conexão. Tentar novamente")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeDisabled();
+  ok = true;
+  await page.getByText("Falha de conexão. Tentar novamente").click();
+  await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
+});

@@ -1,3 +1,4 @@
+import { nomeDaEmpresa, multi } from "@/lib/empresa";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { linkWhatsApp } from "@/lib/whatsapp";
@@ -24,7 +25,7 @@ function ler(chave: string) {
   } catch {
     /* navegador sem armazenamento */
   }
-  return inicial;
+  return multi ? { ...inicial, nome: nomeDaEmpresa(), local: "" } : inicial;
 }
 const campo = "w-full rounded-lg p-2 border bg-card text-base";
 export function Recibo({ ordem: o }: { ordem: Ordem }) {

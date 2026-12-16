@@ -1,3 +1,5 @@
+import { Verificacao } from "@/components/Verificacao";
+import { multi } from "@/lib/empresa";
 import { createFileRoute } from "@tanstack/react-router";
 import { isAuthError, isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
@@ -30,6 +32,54 @@ function Login() {
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [criando, criar] = useState(false),
+    [nome, nomear] = useState(""),
+    [oficina, nomeOficina] = useState("");
+  const [politica, definir] = useState<{ aberto: boolean; captcha: string | null } | null>(
+    multi ? null : { aberto: false, captcha: null },
+  );
+  const [indisponivel, avisar] = useState(false),
+    [tentativa, repetir] = useState(0);
+  const [token, validar] = useState(""),
+    [rodada, renovar] = useState(0);
+  const bloquear = busy || !politica || Boolean(politica.captcha && !token);
+  function reset() {
+    validar("");
+    renovar((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!multi) return;
+    let ativo = true;
+    async function buscar() {
+      try {
+        const { data, error } = await supabase.rpc("ritmeia_cadastro");
+        if (!ativo) return;
+        if (error || !data || typeof data.aberto !== "boolean" || (data.aberto && !data.captcha))
+          throw Error();
+        definir(data);
+      } catch {
+        if (ativo) avisar(true);
+      }
+    }
+    void buscar();
+    return () => {
+      ativo = false;
+    };
+  }, [tentativa]);
+  const verificacao = politica?.captcha ? (
+    <Verificacao key={rodada} chave={politica.captcha} confirmar={validar} />
+  ) : null;
+  const aviso = indisponivel ? (
+    <button
+      type="button"
+      onClick={() => {
+        avisar(false);
+        repetir((n) => n + 1);
+      }}
+    >
+      Falha de conexão. Tentar novamente
+    </button>
+  ) : null;
   const googleAtivo = import.meta.env["VITE_GOOGLE_AUTH_ENABLED"] === "true";
 
   useEffect(() => {
@@ -83,11 +133,41 @@ function Login() {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
+    if (bloquear) return;
+    if (criando && (!nome.trim() || !oficina.trim() || senha !== confirmacao)) {
+      setMsg(
+        senha !== confirmacao
+          ? "As senhas precisam ser iguais."
+          : "Informe seu nome e o da oficina.",
+      );
+      return;
+    }
     setBusy(true);
     setMsg(null);
     try {
       const credentials = { email: email.trim(), password: senha };
-      const { error } = await supabase.auth.signInWithPassword(credentials);
+      if (criando && politica?.aberto) {
+        const { error } = await supabase.auth.signUp({
+          ...credentials,
+          options: {
+            captchaToken: token,
+            emailRedirectTo: window.location.origin + "/login",
+            data: { nome: nome.trim(), oficina: oficina.trim() },
+          },
+        });
+        if (error) throw error;
+        criar(false);
+        setSenha("");
+        confirmar("");
+        setMsg(
+          "Confira seu e-mail para ativar a oficina. Se você já tem conta, entre ou recupere sua senha.",
+        );
+        return;
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        ...credentials,
+        ...(token ? { options: { captchaToken: token } } : {}),
+      });
       if (error) throw error;
     } catch (error) {
       if (isAuthError(error) && error.code === "invalid_credentials") {
@@ -99,9 +179,14 @@ function Login() {
       } else if (isAuthRetryableFetchError(error) || error instanceof TypeError) {
         setMsg("Não foi possível conectar ao Ritmeia. Confira sua conexão e tente de novo.");
       } else {
-        setMsg("Não foi possível entrar agora. Tente de novo.");
+        setMsg(
+          criando
+            ? "Cadastro não confirmado. Confira seus dados ou tente novamente mais tarde."
+            : "Não foi possível entrar agora. Tente de novo.",
+        );
       }
     } finally {
+      reset();
       setBusy(false);
     }
   }
@@ -149,6 +234,7 @@ function Login() {
                 window.location.replace("/");
               } else {
                 const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+                  ...(token ? { captchaToken: token } : {}),
                   redirectTo: window.location.origin + "/login",
                 });
                 setMsg(
@@ -160,6 +246,7 @@ function Login() {
             } catch {
               setMsg("Confira a conexão e tente de novo.");
             } finally {
+              reset();
               setBusy(false);
             }
           }}
@@ -205,8 +292,17 @@ function Login() {
               />
             </label>
           )}
+          {!troca && (
+            <>
+              {aviso}
+              {verificacao}
+            </>
+          )}
           {msg && <p role="status">{msg}</p>}
-          <button disabled={busy} className="rounded-xl bg-accent text-accent-foreground font-bold">
+          <button
+            disabled={troca ? busy : bloquear}
+            className="rounded-xl bg-accent text-accent-foreground font-bold"
+          >
             {troca ? "Salvar nova senha" : "Enviar link de recuperação"}
           </button>
           <button
@@ -219,6 +315,7 @@ function Login() {
                 return;
               }
               setMsg(null);
+              reset();
               recuperar(null);
             }}
           >
@@ -235,11 +332,40 @@ function Login() {
           <RitmeiaBrand />
           <h1 className="sr-only">Ritmeia</h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Entre com sua conta. No primeiro acesso, abra o convite recebido por e-mail para criar a
-            senha.
+            {criando
+              ? "Crie sua primeira oficina. Confirme o e-mail antes de entrar."
+              : politica?.aberto
+                ? "Já tem uma oficina? Entre com seu e-mail."
+                : "Entre com sua conta. No primeiro acesso, abra o convite recebido por e-mail para criar a senha."}
           </p>
         </div>
         <form onSubmit={enviar} className="flex flex-col gap-3">
+          {criando && (
+            <>
+              <label className="font-semibold text-sm">
+                Seu nome
+                <input
+                  className="block mt-1 rounded-xl w-full h-12 px-3 border bg-background font-normal text-base"
+                  autoComplete="name"
+                  required
+                  maxLength={90}
+                  onChange={(e) => nomear(e.target.value)}
+                  value={nome}
+                />
+              </label>
+              <label className="font-semibold text-sm">
+                Nome da oficina
+                <input
+                  className="block mt-1 rounded-xl w-full h-12 px-3 border bg-background font-normal text-base"
+                  autoComplete="organization"
+                  required
+                  maxLength={100}
+                  onChange={(e) => nomeOficina(e.target.value)}
+                  value={oficina}
+                />
+              </label>
+            </>
+          )}
           <label htmlFor="email" className="text-sm font-semibold">
             E-mail
           </label>
@@ -271,39 +397,81 @@ function Login() {
             id="senha"
             type={mostrar ? "text" : "password"}
             required
-            minLength={6}
+            minLength={criando ? 10 : 6}
             aria-label="Senha"
-            autoComplete="current-password"
+            autoComplete={criando ? "new-password" : "current-password"}
             placeholder="Sua senha"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
             className="h-12 rounded-xl border border-input bg-background px-3 text-base"
           />
+          {criando && (
+            <>
+              <p className="text-sm">Use pelo menos 10 caracteres.</p>
+              <label className="text-sm font-semibold">
+                Repita a senha
+                <input
+                  type={mostrar ? "text" : "password"}
+                  className="block mt-1 rounded-xl w-full h-12 px-3 border bg-background font-normal text-base"
+                  autoComplete="new-password"
+                  required
+                  value={confirmacao}
+                  onChange={(e) => confirmar(e.target.value)}
+                />
+              </label>
+              <p className="text-sm">
+                Seu nome, e-mail e oficina identificam a conta. A verificação contra robôs usa o
+                Cloudflare Turnstile. Você pode exportar os registros e solicitar a exclusão em
+                Minhas oficinas.
+              </p>
+            </>
+          )}
+          {aviso}
+          {verificacao}
           {msg && (
             <p role="alert" className="text-sm text-muted-foreground">
               {msg}
             </p>
           )}
           <button
-            disabled={busy}
+            disabled={bloquear}
             className="h-12 rounded-xl bg-accent font-bold text-accent-foreground disabled:opacity-60"
           >
-            {busy ? "Aguarde…" : "Entrar"}
+            {busy ? "Aguarde…" : criando ? "Criar conta" : "Entrar"}
           </button>
         </form>
 
-        <button
-          className="mt-2 w-full font-semibold text-accent"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setMsg(null);
-            setSenha("");
-            recuperar("pedir");
-          }}
-        >
-          Esqueci a senha
-        </button>
+        {politica?.aberto && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              criar(!criando);
+              setSenha("");
+              confirmar("");
+              setMsg(null);
+              reset();
+            }}
+            className="mt-3 min-h-12 border w-full font-bold rounded-xl"
+          >
+            {criando ? "Voltar para entrar" : "Criar minha oficina"}
+          </button>
+        )}
+        {!criando && (
+          <button
+            className="mt-2 w-full font-semibold text-accent"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setMsg(null);
+              setSenha("");
+              reset();
+              recuperar("pedir");
+            }}
+          >
+            Esqueci a senha
+          </button>
+        )}
         {googleAtivo ? (
           <button
             type="button"

@@ -1,3 +1,5 @@
+import { MinhaConta } from "./MinhaConta";
+import { type Conta, multi, iniciarEmpresa, pessoaDaSessao, sairDaEmpresa } from "@/lib/empresa";
 import { Conexao, Relatar } from "./Piloto";
 import { Link } from "@tanstack/react-router";
 import {
@@ -42,6 +44,7 @@ function horaAgora() {
   return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 function useDadosDaOficina() {
+  const [conta, definirConta] = useState<Conta | null>(null);
   const [pronto, setPronto] = useState(false);
   const [erroCarga, setErroCarga] = useState("");
   const [carregando, setCarregando] = useState(false);
@@ -78,8 +81,17 @@ function useDadosDaOficina() {
           return;
         }
         if (!ativo) return;
-        selecionarUsuario(data.session.user.id);
-        selecionarUsuarioClientes(data.session.user.id);
+        const titular = data.session.user.id;
+        let oficina = titular;
+        if (multi) {
+          const r = await supabase.rpc("ritmeia_conta");
+          if (!ativo) return;
+          if (r.error || !r.data) throw Error("Falha ao consultar as oficinas. Confira a conexão.");
+          oficina = iniciarEmpresa(titular, r.data);
+          definirConta(r.data);
+        }
+        selecionarUsuario(oficina);
+        selecionarUsuarioClientes(oficina);
         await Promise.all([loadOrdens(), loadClientes()]);
         if (ativo) {
           setPronto(true);
@@ -99,6 +111,7 @@ function useDadosDaOficina() {
         try {
           for (const key of Object.keys(sessionStorage))
             if (
+              key.startsWith("ritmeia-empresa:") ||
               key.startsWith("ritmeia-item-v1:") ||
               key.startsWith("ritmeia-entrada-v1:") ||
               key.startsWith("ritmeia-pgto-v1:")
@@ -108,10 +121,23 @@ function useDadosDaOficina() {
           /* Storage may be disabled. */
         }
 
+        sairDaEmpresa();
+        definirConta(null);
+        setPronto(false);
         limparOrdens();
         limparClientes();
         irParaLogin();
       } else if (e === "SIGNED_IN" && session) {
+        if (multi) {
+          if (pessoaDaSessao() && pessoaDaSessao() !== session.user.id) {
+            sairDaEmpresa();
+            limparOrdens();
+            limparClientes();
+            setPronto(false);
+            window.location.replace("/");
+          }
+          return;
+        }
         const mudouOrdens = selecionarUsuario(session.user.id);
         const mudouClientes = selecionarUsuarioClientes(session.user.id);
         if (mudouOrdens || mudouClientes) {
@@ -154,6 +180,7 @@ function useDadosDaOficina() {
   }, [pronto, sincronizar]);
 
   return {
+    conta,
     pronto,
     erroCarga,
     carregando,
@@ -170,7 +197,34 @@ export function OficinaCompartilhada({ children }: { children: ReactNode }) {
   return (
     <Dados.Provider value={estado}>
       {estado.pronto && <Conexao />}
-      {children}
+      {multi && !estado.pronto ? (
+        <main className="max-w-md p-6 mx-auto mt-12">
+          <h1 className="font-bold text-xl mb-4">Ritmeia</h1>
+          {estado.erroCarga ? (
+            <div role="alert">
+              <p>{estado.erroCarga}</p>
+              <button
+                type="button"
+                className="min-h-12 font-semibold"
+                onClick={() => estado.setTentativa((n) => n + 1)}
+              >
+                Tentar novamente
+              </button>
+              <button
+                type="button"
+                className="min-h-12 ml-4"
+                onClick={() => void supabase.auth.signOut({ scope: "local" })}
+              >
+                Sair da conta
+              </button>
+            </div>
+          ) : (
+            <p role="status">Abrindo sua oficina…</p>
+          )}
+        </main>
+      ) : (
+        children
+      )}
     </Dados.Provider>
   );
 }
@@ -351,8 +405,14 @@ export function AppShell({
                 >
                   Tentar novamente
                 </button>
+                {multi && (
+                  <button className="ml-3 min-h-11" onClick={sair}>
+                    Sair da conta
+                  </button>
+                )}
               </div>
             ) : null}
+            {pronto && estado.conta && <MinhaConta conta={estado.conta} />}
             {pronto && !avisoAtualizacao && (
               <button
                 type="button"
