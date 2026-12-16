@@ -1,3 +1,4 @@
+import { quitada } from "@/lib/recibo";
 import { EmissaoManual } from "./EmissaoManual";
 import { useState } from "react";
 import { moeda, total, saldo, pago, type Ordem } from "@/lib/oficina-store";
@@ -9,6 +10,7 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
   const [aberto, abrir] = useState(false);
   const [erro, avisar] = useState("");
   const { pecas } = separar(o);
+  const pronto = quitada(o);
   const maquina = [o.tipoMaquina, o.marca, o.modelo].filter(Boolean).join(" ");
   const texto = [
     o.numero + " — " + maquina,
@@ -20,41 +22,48 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
   ].join("\n");
   return (
     <section className="space-y-3 rounded-2xl border bg-card p-4 [overflow-wrap:anywhere]">
-      <h2 className="font-bold text-lg">
-        {o.numero} · {maquina}
-      </h2>
-      <dl className="divide-y">
-        {o.itens.map((i) => (
-          <div key={i.id} className="flex justify-between gap-2 py-2">
-            <dt>
-              {i.descricao}
-              <small className="block text-muted-foreground">{i.tipo}</small>
-            </dt>
-            <dd className="shrink-0 tabular-nums">{moeda(i.valor)}</dd>
-          </div>
-        ))}
-        <div className="flex justify-between py-2 font-bold">
-          <dt>Total da ordem</dt>
-          <dd>{moeda(total(o))}</dd>
-        </div>
-      </dl>
-      <div className="grid gap-2 sm:grid-cols-2">
+      {!pronto && (
+        <>
+          {" "}
+          <h2 className="font-bold text-lg">
+            {o.numero} · {maquina}
+          </h2>
+          <dl className="divide-y">
+            {o.itens.map((i) => (
+              <div key={i.id} className="flex justify-between gap-2 py-2">
+                <dt>
+                  {i.descricao}
+                  <small className="block text-muted-foreground">{i.tipo}</small>
+                </dt>
+                <dd className="shrink-0 tabular-nums">{moeda(i.valor)}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between py-2 font-bold">
+              <dt>Total da ordem</dt>
+              <dd>{moeda(total(o))}</dd>
+            </div>
+          </dl>
+        </>
+      )}
+      <div className="flex flex-col gap-2">
         <button
           aria-expanded={aberto}
           disabled={!total(o)}
-          className="bg-primary text-primary-foreground rounded-xl px-3 font-bold disabled:opacity-50"
+          className="text-muted-foreground text-sm rounded-xl px-3 font-semibold disabled:opacity-50"
           onClick={() => abrir(!aberto)}
         >
-          {aberto ? "Fechar prévia fiscal" : "Preparar nota fiscal"}
+          {aberto ? "Fechar prévia fiscal" : "Nota fiscal oficial e outras opções"}
         </button>
-        <a
-          className="rounded-xl border px-2 py-3 text-center font-bold"
-          target="_blank"
-          rel="noreferrer"
-          href={linkWhatsApp(o.telefone, texto)}
-        >
-          Enviar resumo pelo WhatsApp
-        </a>
+        {!pronto && (
+          <a
+            className="rounded-xl border px-2 py-3 text-center font-bold"
+            target="_blank"
+            rel="noreferrer"
+            href={linkWhatsApp(o.telefone, texto)}
+          >
+            Enviar resumo pelo WhatsApp
+          </a>
+        )}
       </div>
       {aberto && (
         <div className="space-y-3">

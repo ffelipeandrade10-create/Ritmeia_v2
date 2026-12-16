@@ -46,4 +46,8 @@ Em Financeiro, o relatório mensal separa ordens por conclusão, movimentos por 
 
 ### Emissão manual com Gov.br
 
-Na ordem pronta ou entregue, abra **Preparar nota fiscal**. Para uma ordem com mão de obra, copie a descrição e o valor dos serviços. As peças ficam separadas. O atalho abre o emissor nacional em outra aba, sem enviar dados da ordem. A autenticação e a emissão ocorrem no portal. Confira se a nota já existe antes de emiti-la e guarde os arquivos oficiais. Notas externas não aparecem automaticamente no histórico nem no relatório do Ritmeia. Não transmita dados fictícios ao emissor real.
+Na ordem pronta ou entregue, abra **Nota fiscal oficial e outras opções**. Para uma ordem com mão de obra, copie a descrição e o valor dos serviços. As peças ficam separadas. O atalho abre o emissor nacional em outra aba, sem enviar dados da ordem. A autenticação e a emissão ocorrem no portal. Confira se a nota já existe antes de emiti-la e guarde os arquivos oficiais. Notas externas não aparecem automaticamente no histórico nem no relatório do Ritmeia. Não transmita dados fictícios ao emissor real.
+
+### Recibo no balcão
+
+Ao concluir e quitar a ordem, confira o recibo que aparece no início da tela. Na primeira vez, informe o nome da oficina. O CNPJ e a imagem da marca são opcionais. Use Imprimir ou salvar em PDF para a versão com logotipo. Copiar recibo e Recibo pelo WhatsApp geram uma versão em texto sem dados internos. Confira o destinatário e a mensagem antes de enviar. O recibo comprova o pagamento e não substitui o documento fiscal exigido pelo cliente ou pela legislação. Durante o piloto, use dados fictícios e não envie mensagens de teste a clientes.

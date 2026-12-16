@@ -838,10 +838,11 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/ordem/os-recibo");
   await expect(page.getByText("Recibo disponível")).toHaveCount(0);
+  await expect(page.getByText("Copiar recibo")).toHaveCount(0);
   await page.getByText(/Preencher saldo de/).click();
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
-  await page.getByText("Preparar nota fiscal").click();
+  await page.getByText("Nota fiscal oficial e outras opções").click();
   await expect(page.getByText("Baixar lista de peças")).toBeVisible();
   await expect(page.getByText("Abrir emissor nacional")).toHaveCount(0);
   await page.getByLabel("Nome da oficina").fill("Oficina QA");
@@ -849,7 +850,29 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.getByText("Salvar dados da oficina").click();
   await expect(page.locator("details[open] article")).toContainText("11.222.333/0001-81");
   await page.reload();
-  await page.getByText("Recibo disponível").click();
+  await expect(page.getByText("Recibo disponível")).toBeVisible();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copiar recibo" }).click();
+  await expect(page.getByText(/Recibo copiado/)).toBeVisible();
+  const texto = await page.evaluate(() => navigator.clipboard.readText());
+  expect(texto).toContain("SEM VALOR FISCAL");
+  expect(texto).toContain("Oficina QA");
+  expect(texto).toContain("1.250,00");
+  expect(texto).not.toContain("Informação interna");
+  await page.evaluate(() => {
+    const original = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.hostname === "wa.me") {
+        document.body.dataset["linkTeste"] = this.href;
+        return;
+      }
+      original.call(this);
+    };
+  });
+  await page.getByRole("button", { name: "Recibo pelo WhatsApp" }).click();
+  await expect(page.getByText(/Confira o contato antes de enviar/)).toBeVisible();
+  const link = await page.locator("body").getAttribute("data-link-teste");
+  expect(new URL(link!).searchParams.get("text")).toBe(texto);
   await expect(page.locator("details[open] article")).toContainText("Oficina QA");
   await page.evaluate(() => {
     window.print = () => {
@@ -939,7 +962,7 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
   expect(url.pathname).toBe("/5535999990000");
   expect(url.searchParams.get("text")).toContain("380,00");
   expect(url.searchParams.get("text")).not.toContain("Dado interno");
-  await page.getByText("Preparar nota fiscal").click();
+  await page.getByText("Nota fiscal oficial e outras opções").click();
   await expect(page.getByText(/Serviços · R/)).toContainText("150,00");
   await expect(page.getByText(/Peças · R/)).toContainText("230,00");
   const portal = page.getByRole("link", { name: "Abrir emissor nacional" });

@@ -168,8 +168,8 @@ function Ficha({ id }: { id: string }) {
             </a>
           ))}
         </nav>
-        {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <Recibo ordem={ordem} />
+        {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />
 
         <section className={bloco}>

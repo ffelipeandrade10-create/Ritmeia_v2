@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ReceiptText, Printer } from "lucide-react";
+import { linkWhatsApp } from "@/lib/whatsapp";
+import { ReceiptText, Printer, Copy, MessageCircle } from "lucide-react";
 import { usuarioDaOficina, moeda, total, type Ordem, conferirRecibo } from "@/lib/oficina-store";
 import { fotoDeEntrada } from "@/lib/entrada";
 import { formatarCnpj, quitada } from "@/lib/recibo";
@@ -38,12 +39,78 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pronto = quitada(o);
   const anterior = useRef(pronto);
+  const [mensagem, informar] = useState("");
+  async function entregar(acao: "imprimir" | "copiar" | "whatsapp") {
+    if (!pronto || ocupado || !perfil.nome) return;
+    ocupar(true);
+    avisar("");
+    informar("");
+    try {
+      await conferirRecibo(o);
+      if (!ref.current?.open) return;
+      if (acao === "imprimir") {
+        document.body.setAttribute("data-imprimir-recibo", "");
+        try {
+          window.print();
+        } finally {
+          document.body.removeAttribute("data-imprimir-recibo");
+        }
+        return;
+      }
+      const texto = [
+        "RECIBO DE PAGAMENTO · SEM VALOR FISCAL",
+        perfil.nome,
+        perfil.cnpj ? "CNPJ " + perfil.cnpj : "",
+        perfil.local,
+        o.numero + " · " + [o.tipoMaquina, o.marca, o.modelo].filter(Boolean).join(" "),
+        "Recebemos de " + o.cliente + " a quantia de " + moeda(total(o)) + ".",
+        ...o.itens.map((i) => i.tipo + " · " + i.descricao + " — " + moeda(i.valor)),
+        ...o.pagamentos.map(
+          (p) =>
+            new Date(p.data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) +
+            " · " +
+            p.forma +
+            " — " +
+            moeda(p.valor),
+        ),
+        "Total pago: " + moeda(total(o)),
+        "Este recibo não substitui a nota fiscal.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      if (acao === "copiar") {
+        try {
+          await navigator.clipboard.writeText(texto);
+          informar("Recibo copiado. Cole na conversa do cliente.");
+        } catch {
+          avisar("O navegador não permitiu copiar. Use a opção de impressão para salvar em PDF.");
+        }
+        return;
+      }
+      const link = linkWhatsApp(o.telefone, texto);
+      if (link.length > 6000) {
+        avisar("Recibo muito longo para o link. Copie o texto ou salve em PDF.");
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = link;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.click();
+      informar("Confira o contato antes de enviar. Se a conversa não abriu, copie o recibo.");
+    } catch {
+      avisar("Não foi possível confirmar a quitação. Atualize a ordem e confira os pagamentos.");
+    } finally {
+      ocupar(false);
+    }
+  }
   useEffect(() => {
     if (pronto && !anterior.current && ref.current) {
       ref.current.open = true;
       ref.current.scrollIntoView({ block: "start" });
     } else if (!pronto && anterior.current && ref.current) {
       ref.current.open = false;
+      informar("");
       avisar("");
     }
     anterior.current = pronto;
@@ -62,7 +129,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
       </div>
       <div>
         <p className="font-bold text-xl">Recibo de pagamento</p>
-        <p>{o.numero} · Sem valor fiscal</p>
+        <p className="font-semibold">{o.numero} · Sem valor fiscal</p>
       </div>
       <p>
         Recebemos de <strong>{o.cliente}</strong> o valor de <strong>{moeda(total(o))}</strong> pela
@@ -100,10 +167,15 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
     </article>
   );
   return (
-    <details className="rounded-xl border bg-card px-4 scroll-mt-24" ref={ref}>
+    <details open={pronto} className="rounded-xl border bg-card px-4 scroll-mt-24" ref={ref}>
       <summary className="cursor-pointer py-3 font-bold">
         <ReceiptText className="inline mr-2" size={19} />
         {pronto ? "Recibo disponível" : "Recibo de pagamento"}
+        {pronto && (
+          <span className="block text-sm font-normal text-muted-foreground">
+            Quitado · {moeda(total(o))} · Sem valor fiscal
+          </span>
+        )}
       </summary>
       <div className="pb-4 space-y-3">
         {!pronto && (
@@ -136,7 +208,8 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             }}
           >
             <p className="text-sm">
-              Configure uma vez por navegador e conta. Os dados da oficina ficam neste aparelho.
+              Para gerar o recibo, informe o nome da oficina. Estes dados ficam salvos nesta conta e
+              neste navegador.
             </p>
             <label>
               Nome da oficina
@@ -228,39 +301,45 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
           </form>
         ) : (
           <>
-            <button className="text-accent font-bold" onClick={() => configurar(true)}>
-              Editar dados da oficina
-            </button>
             {pronto && (
               <>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button
+                    disabled={ocupado}
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground font-bold px-2 sm:col-span-2"
+                    onClick={() => entregar("imprimir")}
+                  >
+                    <Printer size={18} />
+                    Imprimir ou salvar em PDF
+                  </button>
+                  <button
+                    disabled={ocupado}
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-xl border text-accent font-bold"
+                    onClick={() => entregar("whatsapp")}
+                  >
+                    <MessageCircle size={18} />
+                    Recibo pelo WhatsApp
+                  </button>
+                  <button
+                    disabled={ocupado}
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-xl border font-semibold"
+                    onClick={() => entregar("copiar")}
+                  >
+                    <Copy size={18} />
+                    Copiar recibo
+                  </button>
+                </div>
+                <p role="status" className="text-sm text-muted-foreground">
+                  {ocupado
+                    ? "Conferindo pagamento…"
+                    : mensagem || "O WhatsApp abre o recibo em texto para você conferir e enviar."}
+                </p>
+                {erro && (
+                  <p role="alert" className="text-destructive">
+                    {erro}
+                  </p>
+                )}
                 {folha}
-                <button
-                  disabled={ocupado}
-                  className="flex w-full gap-2 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold px-2 py-3"
-                  onClick={async () => {
-                    ocupar(true);
-                    avisar("");
-                    try {
-                      await conferirRecibo(o);
-                      if (!ref.current?.open) return;
-                      document.body.setAttribute("data-imprimir-recibo", "");
-                      try {
-                        window.print();
-                      } finally {
-                        document.body.removeAttribute("data-imprimir-recibo");
-                      }
-                    } catch {
-                      avisar(
-                        "Não foi possível confirmar a quitação. Atualize a ordem e confira os pagamentos.",
-                      );
-                    } finally {
-                      ocupar(false);
-                    }
-                  }}
-                >
-                  <Printer size={18} />
-                  {ocupado ? "Conferindo…" : "Imprimir ou salvar em PDF"}
-                </button>
                 {createPortal(
                   <div id="recibo-para-impressao" className="hidden">
                     <style>{`@media print {
@@ -273,9 +352,20 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
                 )}
               </>
             )}
+            <button
+              disabled={ocupado}
+              className="text-accent font-semibold"
+              onClick={() => {
+                avisar("");
+                informar("");
+                configurar(true);
+              }}
+            >
+              Editar dados da oficina
+            </button>
           </>
         )}
-        {erro && (
+        {erro && (config || !pronto) && (
           <p role="alert" className="text-destructive">
             {erro}
           </p>
