@@ -172,7 +172,7 @@ function Ficha({ id }: { id: string }) {
           ))}
         </nav>
         {["Pronta", "Entregue"].includes(ordem.status) && <EmissaoManual ordem={ordem} />}
-        <HistoricoMaquina key={ordem.id} ordem={ordem} />
+        <HistoricoMaquina ordem={ordem} />
         <Recibo ordem={ordem} />
         {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />

@@ -820,6 +820,11 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.route("https://example.supabase.co/**", (r) => {
     const req = r.request(),
       parte = new URL(req.url()).pathname.split("/").pop();
+    if (parte === "ordens" && req.method() === "PATCH") {
+      Object.assign(ordem, req.postDataJSON());
+      ordem.revisao++;
+      return r.fulfill({ json: ordem });
+    }
     if (parte === "perfil_oficina") {
       if (req.method() === "POST") {
         perfil = req.postDataJSON();
@@ -845,6 +850,16 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/ordem/os-recibo");
+  const resumoGarantia = page
+    .locator("summary")
+    .filter({ hasText: "Histórico da máquina e garantia" });
+  await resumoGarantia.click();
+  await page.getByRole("button", { name: "Anotar garantia" }).click();
+  await page.getByLabel("Garantia até").fill("2027-06-01");
+  await page.getByLabel("O que está coberto?").fill("Filtro de teste");
+  await page.getByRole("button", { name: "Salvar garantia" }).click();
+  await expect(resumoGarantia).toContainText("Garantia informada até 01/06/2027 · Filtro de teste");
+  await expect(resumoGarantia.locator("span")).toBeVisible();
   await expect(page.getByText("Recibo disponível")).toHaveCount(0);
   await expect(page.getByText("Copiar recibo")).toHaveCount(0);
   await page.getByText(/Preencher saldo de/).click();
@@ -872,6 +887,7 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   const texto = await page.evaluate(() => navigator.clipboard.readText());
   expect(texto).toContain("SEM VALOR FISCAL");
   expect(texto).toContain("Oficina QA");
+  expect(texto).toContain("Garantia informada até 01/06/2027 · Filtro de teste");
   expect(texto).toContain("1.250,00");
   expect(texto).not.toContain("Informação interna");
   await page.evaluate(() => {

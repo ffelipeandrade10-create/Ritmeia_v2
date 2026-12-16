@@ -40,9 +40,13 @@ export function HistoricoMaquina({ ordem: o }: { ordem: Ordem }) {
     <details className="rounded-xl border bg-card px-4">
       <summary className="cursor-pointer py-4 font-bold">
         Histórico da máquina e garantia ({outras.length})
+        {g && (
+          <span className="block mt-1 text-sm font-medium [overflow-wrap:anywhere]">
+            {textoGarantia(o)}
+          </span>
+        )}
       </summary>
       <div className="space-y-3 pb-4">
-        {g && <p>{textoGarantia(o)}</p>}
         {["Pronta", "Entregue"].includes(o.status) &&
           (base ? (
             <form
