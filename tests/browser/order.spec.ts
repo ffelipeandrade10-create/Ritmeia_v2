@@ -898,14 +898,23 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await imprimir.click();
   await expect(page).toHaveTitle("Imprimiu QA");
   await page.emulateMedia({ media: "print" });
-  await page.evaluate(() => document.body.setAttribute("data-etiqueta", ""));
-  const etiqueta = page.locator("#etiqueta-maquina");
-  await expect(etiqueta).toBeVisible();
-  await expect(etiqueta).toContainText("OS-1401");
-  await expect(etiqueta).not.toContainText("Ficha QA");
-  await expect(etiqueta).not.toContainText("R$");
-  await expect(page.locator("#comprovante-entrada")).toBeHidden();
-  await page.evaluate(() => document.body.removeAttribute("data-etiqueta"));
+  const impressao = await page.evaluate(() => {
+    let conteudo = "";
+    window.print = () => {
+      const etiqueta = document.getElementById("etiqueta-maquina");
+      if (etiqueta?.offsetWidth && !document.getElementById("comprovante-entrada")?.offsetWidth)
+        conteudo = etiqueta.innerText;
+    };
+    const botao = Array.from(document.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Imprimir etiqueta",
+    );
+    botao?.click();
+    return conteudo;
+  });
+  expect(impressao).toContain("OS-1401");
+  expect(impressao).not.toContain("Ficha QA");
+  expect(impressao).not.toContain("R$");
+  await expect(page.locator("#etiqueta-maquina")).toHaveCount(0);
   await page.evaluate(() => document.body.setAttribute("data-imprimir-recibo", ""));
   await expect(page.locator("#recibo-para-impressao")).toBeVisible();
   await expect(page.locator("#comprovante-entrada")).toBeHidden();

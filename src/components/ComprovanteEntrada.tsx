@@ -1,4 +1,4 @@
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,6 +6,7 @@ import { fotoDeEntrada, lerEntrada, type Anexos } from "@/lib/entrada";
 import { dataHora, type Ordem } from "@/lib/oficina-store";
 
 export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
+  const [etiqueta, mostrar] = useState(false);
   const [anexos, setAnexos] = useState<Anexos | null | undefined>();
   const [erro, setErro] = useState("");
   const [extras, definir] = useState<(Anexos & { id: string; criado_em: string })[]>([]);
@@ -63,17 +64,19 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
         type="button"
         className="min-h-12 rounded-xl border px-4 font-semibold print:hidden"
         onClick={() => {
+          flushSync(() => mostrar(true));
           document.body.setAttribute("data-etiqueta", "");
           try {
             window.print();
           } finally {
             document.body.removeAttribute("data-etiqueta");
+            mostrar(false);
           }
         }}
       >
         Imprimir etiqueta
       </button>
-      {typeof document !== "undefined" &&
+      {etiqueta &&
         createPortal(
           <div id="etiqueta-maquina" className="hidden">
             <strong style={{ fontSize: "22pt" }}>{ordem.numero}</strong>
