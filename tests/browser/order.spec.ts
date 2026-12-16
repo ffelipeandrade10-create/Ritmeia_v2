@@ -841,6 +841,9 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.getByText(/Preencher saldo de/).click();
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Registrar pagamento" }).click();
+  await page.getByText("Preparar nota fiscal").click();
+  await expect(page.getByText("Baixar lista de peças")).toBeVisible();
+  await expect(page.getByText("Abrir emissor nacional")).toHaveCount(0);
   await page.getByLabel("Nome da oficina").fill("Oficina QA");
   await page.getByLabel("CNPJ (opcional)").fill("11222333000181");
   await page.getByText("Salvar dados da oficina").click();
@@ -939,6 +942,18 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
   await page.getByText("Preparar nota fiscal").click();
   await expect(page.getByText(/Serviços · R/)).toContainText("150,00");
   await expect(page.getByText(/Peças · R/)).toContainText("230,00");
+  const portal = page.getByRole("link", { name: "Abrir emissor nacional" });
+  await expect(portal).toHaveAttribute("href", "https://www.nfse.gov.br/EmissorNacional/");
+  await expect(portal).toHaveAttribute("rel", /noreferrer/);
+  await expect(page.getByLabel("Descrição dos serviços")).toHaveValue("Troca do carburador");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copiar descrição", exact: true }).click();
+  await expect(page.getByText("Descrição copiada.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Troca do carburador");
+  await page.getByRole("button", { name: "Copiar valor", exact: true }).click();
+  await expect(page.getByText("Valor dos serviços copiado.")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("150,00");
+  await page.getByText("Histórico e rascunhos de teste").click();
   await expect(page.getByText("Salvar rascunho de NFS-e")).toBeVisible();
   historico = true;
   await page.getByText("Atualizar histórico fiscal").click();

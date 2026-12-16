@@ -179,8 +179,9 @@ export function NfsePreparation({ ordem }: { ordem: Ordem }) {
               ) : (
                 !pronto && (
                   <p>
-                    Emissão de NFS-e desativada. Faltam a validação fiscal da oficina e a
-                    configuração do emissor. Use apenas cadastros fictícios para testar o rascunho.
+                    Transmissão automática pelo Ritmeia desativada. Faltam a validação fiscal da
+                    oficina e a configuração do emissor. Use apenas cadastros fictícios para testar
+                    o rascunho.
                   </p>
                 )
               )}

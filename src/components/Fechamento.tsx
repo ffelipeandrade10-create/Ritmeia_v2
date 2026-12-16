@@ -1,3 +1,4 @@
+import { EmissaoManual } from "./EmissaoManual";
 import { useState } from "react";
 import { moeda, total, saldo, pago, type Ordem } from "@/lib/oficina-store";
 import { linkWhatsApp } from "@/lib/whatsapp";
@@ -7,7 +8,7 @@ import { NfsePreparation } from "./NfsePreparation";
 export function Fechamento({ ordem: o }: { ordem: Ordem }) {
   const [aberto, abrir] = useState(false);
   const [erro, avisar] = useState("");
-  const { servicos, pecas } = separar(o);
+  const { pecas } = separar(o);
   const maquina = [o.tipoMaquina, o.marca, o.modelo].filter(Boolean).join(" ");
   const texto = [
     o.numero + " — " + maquina,
@@ -57,10 +58,7 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
       </div>
       {aberto && (
         <div className="space-y-3">
-          <p className="text-sm bg-secondary rounded-xl p-3">
-            Homologação · Sem valor fiscal. Confira as parcelas abaixo. Nenhuma nota oficial será
-            enviada.
-          </p>
+          <EmissaoManual key={o.revisao} ordem={o} />
           {pecas > 0 && (
             <div className="rounded-xl border p-3 space-y-2">
               <h3 className="font-bold">Peças · {moeda(pecas)}</h3>
@@ -98,8 +96,12 @@ export function Fechamento({ ordem: o }: { ordem: Ordem }) {
               {erro && <p role="alert">{erro}</p>}
             </div>
           )}
-          {servicos > 0 && <p className="font-semibold">Serviços · {moeda(servicos)}</p>}
-          <NfsePreparation ordem={o} />
+          <details className="rounded-xl border p-3">
+            <summary className="font-bold cursor-pointer py-2">
+              Histórico e rascunhos de teste
+            </summary>
+            <NfsePreparation ordem={o} />
+          </details>
         </div>
       )}
     </section>

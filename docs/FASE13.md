@@ -43,3 +43,7 @@ O rascunho de NFS-e usa os serviços da ordem e exige cliente vinculado, documen
 O envio nacional permanece desativado. A rota aceita somente homologação e exige também NFSE_OFICINA_USER_ID correspondente ao titular do certificado configurado no servidor. Não reutilize esse certificado entre oficinas. Antes de testar a comunicação externa, valide o enquadramento, o emissor competente e o cadastro fiscal com o contador. Em caso de resposta incerta, consulte a tentativa antes de qualquer nova transmissão. Não gere outro rascunho para contornar uma pendência.
 
 Em Financeiro, o relatório mensal separa ordens por conclusão, movimentos por data e documentos por criação, emissão ou atualização. A aba de testes não entra no faturamento. Confira os documentos externos com o emissor e guarde os arquivos oficiais separadamente.
+
+### Emissão manual com Gov.br
+
+Na ordem pronta ou entregue, abra **Preparar nota fiscal**. Para uma ordem com mão de obra, copie a descrição e o valor dos serviços. As peças ficam separadas. O atalho abre o emissor nacional em outra aba, sem enviar dados da ordem. A autenticação e a emissão ocorrem no portal. Confira se a nota já existe antes de emiti-la e guarde os arquivos oficiais. Notas externas não aparecem automaticamente no histórico nem no relatório do Ritmeia. Não transmita dados fictícios ao emissor real.
