@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias]
+    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias, oficina-netlify]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -36,6 +36,15 @@ jobs:
           SUPABASE_URL: https://example.supabase.co
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
         run: bash scripts/smoke-runtime.sh
+      - name: Verify Netlify handler with dummy credentials
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+          SUPABASE_URL: https://example.supabase.co
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+        run: |
+          RITMEIA_NETLIFY=1 bun run build
+          node scripts/testar-netlify.mjs
       - name: Validate Phase 6 operational scripts
         run: |
           bash -n scripts/phase6-remote-preflight.sh
@@ -51,7 +60,7 @@ jobs:
 
 
   container:
-    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias'
+    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -87,7 +96,7 @@ jobs:
 
 
   browser:
-    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias'
+    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify'
     runs-on: ubuntu-latest
     permissions:
       contents: read

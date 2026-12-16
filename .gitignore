@@ -48,3 +48,8 @@ supabase/.temp/
 *.key
 backups/
 *.dump
+
+.netlify/
+
+test-results/
+playwright-report/

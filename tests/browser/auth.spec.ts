@@ -87,33 +87,35 @@ test("solicita recuperação por e-mail sem enviar mensagens externas", async ({
   expect(solicitado).toBe(true);
 });
 
-test("retorno simulado de recuperação permite confirmar a nova senha", async ({ page }) => {
-  const pessoa = {
-    id: "00000000-0000-4000-8000-000000000004",
-    email: "ficticio@example.com",
-    aud: "authenticated",
-    app_metadata: {},
-    user_metadata: {},
-  };
-  let atualizacoes = 0;
-  await page.route("https://example.supabase.co/**", (r) => {
-    if (r.request().url().includes("/auth/v1/user")) {
-      if (r.request().method() === "PUT") atualizacoes++;
-      return r.fulfill({ json: pessoa });
-    }
-    return r.fulfill({ json: [] });
+for (const tipo of ["recovery", "invite"]) {
+  test("retorno simulado permite confirmar a nova senha · " + tipo, async ({ page }) => {
+    const pessoa = {
+      id: "00000000-0000-4000-8000-000000000004",
+      email: "ficticio@example.com",
+      aud: "authenticated",
+      app_metadata: {},
+      user_metadata: {},
+    };
+    let atualizacoes = 0;
+    await page.route("https://example.supabase.co/**", (r) => {
+      if (r.request().url().includes("/auth/v1/user")) {
+        if (r.request().method() === "PUT") atualizacoes++;
+        return r.fulfill({ json: pessoa });
+      }
+      return r.fulfill({ json: [] });
+    });
+    await page.goto(
+      `/login#type=${tipo}&access_token=mock-only&refresh_token=mock-only&expires_in=3600&token_type=bearer`,
+    );
+    await expect(page.getByRole("heading", { name: "Criar nova senha" })).toBeVisible();
+    await page.getByLabel("Nova senha", { exact: true }).fill("teste-ficticio");
+    await page.getByLabel("Repita a nova senha").fill("diferente");
+    await page.getByText("Salvar nova senha").click();
+    await expect(page.getByText("As senhas precisam ser iguais.")).toBeVisible();
+    expect(atualizacoes).toBe(0);
+    await page.getByLabel("Repita a nova senha").fill("teste-ficticio");
+    await page.getByText("Salvar nova senha").click();
+    await expect(page).toHaveURL("http://127.0.0.1:4188/");
+    expect(atualizacoes).toBe(1);
   });
-  await page.goto(
-    "/login#type=recovery&access_token=mock-only&refresh_token=mock-only&expires_in=3600&token_type=bearer",
-  );
-  await expect(page.getByRole("heading", { name: "Criar nova senha" })).toBeVisible();
-  await page.getByLabel("Nova senha", { exact: true }).fill("teste-ficticio");
-  await page.getByLabel("Repita a nova senha").fill("diferente");
-  await page.getByText("Salvar nova senha").click();
-  await expect(page.getByText("As senhas precisam ser iguais.")).toBeVisible();
-  expect(atualizacoes).toBe(0);
-  await page.getByLabel("Repita a nova senha").fill("teste-ficticio");
-  await page.getByText("Salvar nova senha").click();
-  await expect(page).toHaveURL("http://127.0.0.1:4188/");
-  expect(atualizacoes).toBe(1);
-});
+}

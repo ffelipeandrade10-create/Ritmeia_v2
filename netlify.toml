@@ -1,0 +1,23 @@
+[build]
+  command = "node scripts/verificar-oficina.mjs && bun run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  BUN_VERSION = "1.3.5"
+  RITMEIA_NETLIFY = "1"
+  DO_NOT_TRACK = "1"
+
+[context.deploy-preview]
+  command = "echo 'Prévia bloqueada para preservar o isolamento da oficina' && exit 1"
+
+[context.branch-deploy]
+  command = "echo 'Use a homologação para testar alterações' && exit 1"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    X-Robots-Tag = "noindex, nofollow"

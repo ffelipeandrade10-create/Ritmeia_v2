@@ -15,6 +15,6 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({ server: { entry: "server" } }),
     viteReact(),
-    nitro({ preset: "node-server" }),
+    nitro({ preset: process.env["RITMEIA_NETLIFY"] === "1" ? "netlify" : "node-server" }),
   ],
 });

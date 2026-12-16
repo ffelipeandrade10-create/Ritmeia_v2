@@ -44,11 +44,19 @@ function Login() {
       }
     }
     // O Supabase pode emitir INITIAL_SESSION antes de PASSWORD_RECOVERY.
-    const retornoDeSenha =
-      new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery";
+    const retorno = new URLSearchParams(window.location.hash.slice(1));
+    const retornoDeSenha = retorno.get("type") === "recovery";
+    const primeiroAcesso = retorno.get("type") === "invite" ? retorno.get("access_token") : null;
     let trocando = false;
     const { data } = supabase.auth.onAuthStateChange((evento, session) => {
-      if (active && evento === "PASSWORD_RECOVERY" && session) {
+      if (
+        active &&
+        session &&
+        (evento === "PASSWORD_RECOVERY" ||
+          (primeiroAcesso &&
+            primeiroAcesso === session.access_token &&
+            (evento === "SIGNED_IN" || evento === "INITIAL_SESSION")))
+      ) {
         trocando = true;
         setSenha("");
         setMsg(null);
@@ -227,7 +235,8 @@ function Login() {
           <RitmeiaBrand />
           <h1 className="sr-only">Ritmeia</h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Entre na sua oficina. Durante o piloto, use a conta já cadastrada.
+            Entre com sua conta. No primeiro acesso, abra o convite recebido por e-mail para criar a
+            senha.
           </p>
         </div>
         <form onSubmit={enviar} className="flex flex-col gap-3">
