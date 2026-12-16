@@ -14,7 +14,7 @@ Todo dia, confira Financeiro → Caixa do dia, feche e baixe a planilha. Cada fe
 
 ## Operação
 
-Aplique a migração piloto e, apenas na homologação Supabase, scripts/piloto-homologacao.sql. Para encerrar a restrição de cadastros, remova o gatilho ritmeia_piloto de auth.users após decisão do responsável. Monitore cron.job_run_details e a última linha de ritmeia_privado.copias. O agendamento usa 05h UTC. A cópia lógica mantém até oito dias no próprio banco e rejeita pacotes acima de 16 MiB. Confira os limites durante o piloto. Antes de usar dados reais, providencie também uma cópia independente, protegida e testada fora do projeto, incluindo um plano de recuperação de contas. Autenticação não está na cópia de dados da oficina. O Excel cobre cinco abas operacionais, sem fotos. Consulte os eventos de falha e os relatos em piloto_eventos. Falhas de execução são agrupadas por minuto no navegador e registram apenas tela e categoria. Não há transmissão de relatos para serviços externos.
+Aplique a migração piloto e, apenas na homologação Supabase, scripts/piloto-homologacao.sql. Para encerrar a restrição de cadastros, remova o gatilho ritmeia_piloto de auth.users após decisão do responsável. Monitore cron.job_run_details e a última linha de ritmeia_privado.copias. O agendamento usa 05h UTC. A cópia lógica mantém a primeira cópia e as oito mais recentes no próprio banco e rejeita pacotes acima de 16 MiB. Confira os limites durante o piloto. Antes de usar dados reais, providencie também uma cópia independente, protegida e testada fora do projeto, incluindo um plano de recuperação de contas. Autenticação não está na cópia de dados da oficina. O Excel cobre cinco abas operacionais, sem fotos. Consulte os eventos de falha e os relatos em piloto_eventos. Falhas de execução são agrupadas por minuto no navegador e registram apenas tela e categoria. Não há transmissão de relatos para serviços externos.
 
 ## Semana de uso em paralelo
 
@@ -22,7 +22,7 @@ Após o ensaio fictício, registre os serviços e valores do dia com códigos de
 
 No final do dia, pause as alterações, confira Pix, dinheiro, cartão e estornos. Feche o caixa. Em Financeiro → Cópia protegida, escolha uma senha exclusiva, baixe o arquivo em local privado fora do serviço e use Conferir arquivo. Compare as quantidades. Guarde a senha separada. O Excel não tem proteção por senha.
 
-A cópia inclui 11 tabelas da conta, com anexos, estoque, cobranças e eventos. Exclui autenticação, equipe, convites e fiscal. O navegador compara duas leituras e interrompe se detectar diferença. Não é uma transação única. Limite do arquivo de 128 MiB. Se falhar, mantenha o controle paralelo e preserve a última cópia válida.
+A cópia inclui 12 tabelas da conta, com perfil da oficina, anexos, estoque, cobranças e eventos. Exclui autenticação, equipe, convites e fiscal. O navegador compara duas leituras e interrompe se detectar diferença. Não é uma transação única. Limite do arquivo de 128 MiB. Se falhar, mantenha o controle paralelo e preserve a última cópia válida.
 
 Para recuperar os dados em JSON, use uma máquina privada com Node 24, Bash e a pasta do projeto. O JSON contém dados em claro. Escolha um diretório protegido e remova o arquivo temporário após a conferência.
 

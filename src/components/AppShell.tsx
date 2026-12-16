@@ -14,7 +14,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { useCallback, createContext, useContext, useEffect, useState, useRef } from "react";
 import { loadOrdens, limparOrdens, selecionarUsuario } from "@/lib/oficina-store";
 import { loadClientes, limparClientes, selecionarUsuarioClientes } from "@/lib/clientes-store";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,11 +38,32 @@ function irParaLogin() {
   window.location.href = "/login?next=" + encodeURIComponent(next);
 }
 
+function horaAgora() {
+  return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
 function useDadosDaOficina() {
   const [pronto, setPronto] = useState(false);
   const [erroCarga, setErroCarga] = useState("");
   const [carregando, setCarregando] = useState(false);
   const [avisoAtualizacao, setAvisoAtualizacao] = useState(false);
+  const [hora, marcar] = useState("");
+  const [atualizando, atualizar] = useState(false);
+  const sequencia = useRef(0);
+  const sincronizar = useCallback(async () => {
+    const n = ++sequencia.current;
+    atualizar(true);
+    try {
+      await Promise.all([loadOrdens(), loadClientes()]);
+      if (n === sequencia.current) {
+        marcar(horaAgora());
+        setAvisoAtualizacao(false);
+      }
+    } catch {
+      if (n === sequencia.current) setAvisoAtualizacao(true);
+    } finally {
+      if (n === sequencia.current) atualizar(false);
+    }
+  }, []);
   const [tentativa, setTentativa] = useState(0);
 
   useEffect(() => {
@@ -59,8 +80,12 @@ function useDadosDaOficina() {
         if (!ativo) return;
         selecionarUsuario(data.session.user.id);
         selecionarUsuarioClientes(data.session.user.id);
-        setPronto(true);
         await Promise.all([loadOrdens(), loadClientes()]);
+        if (ativo) {
+          setPronto(true);
+          marcar(horaAgora());
+          setAvisoAtualizacao(false);
+        }
       } catch (error) {
         if (ativo)
           setErroCarga(error instanceof Error ? error.message : "Falha ao carregar ordens.");
@@ -73,7 +98,11 @@ function useDadosDaOficina() {
       if (e === "SIGNED_OUT") {
         try {
           for (const key of Object.keys(sessionStorage))
-            if (key.startsWith("ritmeia-entrada-v1:") || key.startsWith("ritmeia-pgto-v1:"))
+            if (
+              key.startsWith("ritmeia-item-v1:") ||
+              key.startsWith("ritmeia-entrada-v1:") ||
+              key.startsWith("ritmeia-pgto-v1:")
+            )
               sessionStorage.removeItem(key);
         } catch {
           /* Storage may be disabled. */
@@ -87,6 +116,7 @@ function useDadosDaOficina() {
         const mudouClientes = selecionarUsuarioClientes(session.user.id);
         if (mudouOrdens || mudouClientes) {
           setPronto(false);
+          atualizar(false);
           setTentativa((n) => n + 1);
         }
       }
@@ -101,7 +131,7 @@ function useDadosDaOficina() {
     if (!pronto) return;
 
     let ultimaAtualizacao = 0;
-    let cancelado = false;
+    const contador = sequencia;
 
     // Uma falha aqui só avisa: a tela continua aberta para não perder o que foi digitado.
     const atualizarAoRetomar = () => {
@@ -110,27 +140,29 @@ function useDadosDaOficina() {
       if (agora - ultimaAtualizacao < 5_000) return;
       ultimaAtualizacao = agora;
 
-      void Promise.all([loadOrdens(), loadClientes()]).then(
-        () => {
-          if (!cancelado) setAvisoAtualizacao(false);
-        },
-        () => {
-          if (!cancelado) setAvisoAtualizacao(true);
-        },
-      );
+      void sincronizar();
     };
-
+    window.addEventListener("online", sincronizar);
     window.addEventListener("focus", atualizarAoRetomar);
     document.addEventListener("visibilitychange", atualizarAoRetomar);
 
     return () => {
-      cancelado = true;
+      window.removeEventListener("online", sincronizar);
       window.removeEventListener("focus", atualizarAoRetomar);
       document.removeEventListener("visibilitychange", atualizarAoRetomar);
     };
-  }, [pronto]);
+  }, [pronto, sincronizar]);
 
-  return { pronto, erroCarga, carregando, avisoAtualizacao, setAvisoAtualizacao, setTentativa };
+  return {
+    pronto,
+    erroCarga,
+    carregando,
+    avisoAtualizacao,
+    sincronizar,
+    hora,
+    atualizando,
+    setTentativa,
+  };
 }
 const Dados = createContext<ReturnType<typeof useDadosDaOficina> | null>(null);
 export function OficinaCompartilhada({ children }: { children: ReactNode }) {
@@ -154,8 +186,16 @@ export function AppShell({
   const menu = useRef<HTMLDialogElement>(null);
   const estado = useContext(Dados);
   if (!estado) throw Error("Tela fora da área da oficina");
-  const { pronto, erroCarga, carregando, avisoAtualizacao, setAvisoAtualizacao, setTentativa } =
-    estado;
+  const {
+    pronto,
+    erroCarga,
+    carregando,
+    avisoAtualizacao,
+    sincronizar,
+    hora,
+    atualizando,
+    setTentativa,
+  } = estado;
   const sair = () => supabase.auth.signOut();
 
   return (
@@ -225,7 +265,7 @@ export function AppShell({
                 <p className="truncate text-xs text-muted-foreground md:text-sm">{subtitle}</p>
               ) : null}
             </div>
-            {title !== "Nova entrada" && title !== "Início" && (
+            {title !== "Nova entrada" && (
               <Link
                 to="/nova"
                 aria-label="Nova entrada"
@@ -313,18 +353,24 @@ export function AppShell({
                 </button>
               </div>
             ) : null}
+            {pronto && !avisoAtualizacao && (
+              <button
+                type="button"
+                className="mb-2 text-sm font-semibold min-h-11 text-accent print:hidden"
+                onClick={sincronizar}
+                disabled={atualizando}
+              >
+                {atualizando ? "Atualizando…" : "Atualizar ordens e clientes · " + hora}
+              </button>
+            )}
             {avisoAtualizacao ? (
               <div role="status" className="mb-5 rounded-2xl border bg-secondary p-4 text-sm">
                 <p>Sem conexão para atualizar. O que aparece na tela pode estar desatualizado.</p>
                 <button
                   type="button"
                   className="mt-2 min-h-11 rounded-xl border border-input bg-card px-4 font-semibold"
-                  onClick={() =>
-                    void Promise.all([loadOrdens(), loadClientes()]).then(
-                      () => setAvisoAtualizacao(false),
-                      () => setAvisoAtualizacao(true),
-                    )
-                  }
+                  onClick={sincronizar}
+                  disabled={atualizando}
                 >
                   Tentar novamente
                 </button>
@@ -332,7 +378,9 @@ export function AppShell({
             ) : null}
             {carregando ? (
               <div role="status" className="space-y-3" aria-live="polite">
-                <p className="text-sm text-muted-foreground">Carregando ordens...</p>
+                <p className="text-sm text-muted-foreground">
+                  Abrindo a oficina… Na primeira visita do dia, o servidor pode demorar um pouco.
+                </p>
                 <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
                 <div className="h-24 animate-pulse rounded-2xl bg-secondary" />
               </div>

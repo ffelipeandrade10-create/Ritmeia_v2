@@ -4,7 +4,8 @@ import { linkWhatsApp } from "@/lib/whatsapp";
 import { ReceiptText, Printer, Copy, MessageCircle } from "lucide-react";
 import { usuarioDaOficina, moeda, total, type Ordem, conferirRecibo } from "@/lib/oficina-store";
 import { fotoDeEntrada } from "@/lib/entrada";
-import { formatarCnpj, quitada } from "@/lib/recibo";
+import { supabase } from "@/integrations/supabase/client";
+import { textoGarantia, formatarCnpj, quitada } from "@/lib/recibo";
 
 const inicial = { nome: "", cnpj: "", local: "São Lourenço – MG", logo: "" };
 type Perfil = typeof inicial;
@@ -38,6 +39,39 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
   const [ocupado, ocupar] = useState(false);
   const ref = useRef<HTMLDetailsElement>(null);
   const pronto = quitada(o);
+  const conta = usuarioDaOficina();
+  const [versao, definir] = useState<number | null>(null);
+  const [falha, falhou] = useState(false);
+  const [tentativa, repetir] = useState(0);
+  useEffect(() => {
+    if (!conta) return;
+    let ativo = true;
+    async function buscar(id: string) {
+      try {
+        const { data, error } = await supabase
+          .from("perfil_oficina")
+          .select("*")
+          .eq("user_id", id)
+          .limit(1);
+        if (!ativo || usuarioDaOficina() !== id) return;
+        const r = data?.[0];
+        if (error || !Array.isArray(data) || (r && r.user_id !== id)) throw Error();
+        if (r) {
+          const p = { nome: r.nome, local: r.localidade, cnpj: r.cnpj, logo: r.logo };
+          salvar(p);
+          editar(p);
+          configurar(false);
+        } else configurar(true);
+        definir(r?.revisao ?? 0);
+      } catch {
+        if (ativo) falhou(true);
+      }
+    }
+    void buscar(conta);
+    return () => {
+      ativo = false;
+    };
+  }, [conta, tentativa]);
   const anterior = useRef(pronto);
   const [mensagem, informar] = useState("");
   async function entregar(acao: "imprimir" | "copiar" | "whatsapp") {
@@ -73,6 +107,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             " — " +
             moeda(p.valor),
         ),
+        textoGarantia(o),
         "Total pago: " + moeda(total(o)),
         "Este recibo não substitui a nota fiscal.",
       ]
@@ -160,6 +195,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
           <span>{moeda(total(o))}</span>
         </p>
       </div>
+      {textoGarantia(o) && <p>{textoGarantia(o)}</p>}
       <div className="pt-10 text-center break-inside-avoid">
         <p className="border-t border-slate-500 pt-2">Assinatura do responsável</p>
         <p className="mt-3 text-xs">Este recibo não substitui a nota fiscal.</p>
@@ -184,22 +220,58 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             pago.
           </p>
         )}
-        {config ? (
+        {versao === null ? (
+          falha ? (
+            <button
+              type="button"
+              onClick={() => {
+                falhou(false);
+                repetir((n) => n + 1);
+              }}
+            >
+              Dados da oficina indisponíveis. Tentar de novo
+            </button>
+          ) : (
+            <p>Consultando a oficina…</p>
+          )
+        ) : config ? (
           <form
             className="grid gap-3"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const cnpj = edicao.cnpj.trim() ? formatarCnpj(edicao.cnpj) : "";
               if (cnpj === null) return avisar("Confira os dígitos do CNPJ.");
               if (!edicao.nome.trim() || !edicao.local.trim())
                 return avisar("Informe a oficina e a cidade.");
               const p = { ...edicao, nome: edicao.nome.trim(), cnpj, local: edicao.local.trim() };
+              if (!conta || ocupado || usuarioDaOficina() !== conta) return;
+              ocupar(true);
               try {
-                localStorage.setItem(chave, JSON.stringify(p));
+                const campos = {
+                  nome: p.nome,
+                  cnpj: p.cnpj,
+                  logo: p.logo,
+                  localidade: p.local,
+                  revisao: versao + 1,
+                };
+                const tabela = supabase.from("perfil_oficina");
+                const gravar = versao
+                  ? tabela.update(campos).eq("id", conta).eq("revisao", versao)
+                  : tabela.insert({ ...campos, id: conta, user_id: conta });
+                const { data, error } = await gravar.select("revisao").single();
+                if (error || !data || usuarioDaOficina() !== conta) throw Error();
+                definir(data.revisao);
+                try {
+                  localStorage.removeItem(chave);
+                } catch {
+                  /* perfil já sincronizado */
+                }
               } catch {
                 return avisar(
-                  "Não foi possível salvar neste navegador. Confira o espaço disponível.",
+                  "Não foi possível confirmar os dados. Confira a conexão ou reabra a ordem para consultar alterações de outro aparelho.",
                 );
+              } finally {
+                ocupar(false);
               }
               salvar(p);
               editar(p);
@@ -208,8 +280,8 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
             }}
           >
             <p className="text-sm">
-              Para gerar o recibo, informe o nome da oficina. Estes dados ficam salvos nesta conta e
-              neste navegador.
+              Para gerar o recibo, informe o nome da oficina. Ao salvar, os dados e o logotipo ficam
+              disponíveis nos aparelhos conectados à mesma conta.
             </p>
             <label>
               Nome da oficina

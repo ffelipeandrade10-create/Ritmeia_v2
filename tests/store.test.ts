@@ -33,6 +33,8 @@ const row = (i: number) => ({
   pagamentos: [],
 });
 
+let patchable: Record<string, unknown> | null = null,
+  gravacoes = 0;
 const fakeSupabase = {
   from(table: string) {
     if (table !== "ordens") throw new Error("Unexpected table: " + table);
@@ -40,7 +42,23 @@ const fakeSupabase = {
       insert(_item: Record<string, unknown>) {
         return this;
       },
+      eq() {
+        return this;
+      },
+      update(campos: Record<string, unknown>) {
+        gravacoes++;
+        patchable = { ...patchable, ...campos, revisao: gravacoes };
+        return this;
+      },
+      maybeSingle() {
+        return Promise.resolve(
+          gravacoes === 1
+            ? { data: null, error: { message: "Resposta perdida" } }
+            : { data: structuredClone(patchable), error: null },
+        );
+      },
       single() {
+        if (patchable) return Promise.resolve({ data: structuredClone(patchable), error: null });
         if (!deferInsert) return Promise.resolve({ data: row(1), error: null });
         deferInsert = false;
         return new Promise<{ data: Record<string, unknown>; error: null }>((resolve) => {
@@ -81,6 +99,8 @@ mock.module("react", () => ({
 const store = await import("../src/lib/oficina-store");
 
 beforeEach(() => {
+  patchable = null;
+  gravacoes = 0;
   rows = [];
   deferRange = false;
   finishRange = null;
@@ -195,4 +215,24 @@ test("pagamento incerto conserva o identificador ao reabrir a conta na mesma aba
     if (old) Object.defineProperty(globalThis, "sessionStorage", old);
     else Reflect.deleteProperty(globalThis, "sessionStorage");
   }
+});
+
+test("resposta perdida, repetição intencional, desfazer e garantia", async () => {
+  store.selecionarUsuario("user-a");
+  const ordem = { ...row(1), itens: [], pagamentos: [], status: "Pronta" };
+  patchable = ordem;
+  rows = [ordem];
+  await store.loadOrdens();
+  const item = { tipo: "Peça" as const, descricao: "Filtro", valor: 80 };
+  await expect(store.adicionarItem(ordem.id, item, 0)).rejects.toThrow();
+  await store.adicionarItem(ordem.id, item, 0);
+  const atual = () => store.useOrdens()[0]!;
+  expect(store.total(atual())).toBe(80);
+  expect(gravacoes).toBe(1);
+  const outro = await store.adicionarItem(ordem.id, item, 1);
+  expect(store.total(atual())).toBe(160);
+  await store.removerItem(ordem.id, outro, 2);
+  expect(store.total(atual())).toBe(80);
+  await store.registrarGarantia(atual(), { ate: "2027-05-12", cobertura: "Filtro" });
+  expect(atual().historico.at(-1)?.garantia?.cobertura).toBe("Filtro");
 });

@@ -801,6 +801,7 @@ test("fechamento baixa e confere cópia protegida da conta", async ({ page }) =>
 test("recibo automático, reimpressão e bloqueio após estorno em outra sessão", async ({ page }) => {
   const user = await autenticarTeste(page);
   const data = new Date().toISOString();
+  let perfil: Record<string, unknown> | undefined;
   const ordem = {
     id: "os-recibo",
     user_id: user.id,
@@ -819,6 +820,13 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.route("https://example.supabase.co/**", (r) => {
     const req = r.request(),
       parte = new URL(req.url()).pathname.split("/").pop();
+    if (parte === "perfil_oficina") {
+      if (req.method() === "POST") {
+        perfil = req.postDataJSON();
+        return r.fulfill({ json: { revisao: 1 } });
+      }
+      return r.fulfill({ json: perfil ? [perfil] : [] });
+    }
     if (parte === "oficinia_registrar_pagamento") {
       const args = req.postDataJSON();
       ordem.pagamentos.push({
@@ -850,6 +858,12 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await page.getByLabel("CNPJ (opcional)").fill("11222333000181");
   await page.getByText("Salvar dados da oficina").click();
   await expect(page.locator("details[open] article")).toContainText("11.222.333/0001-81");
+  expect(perfil?.nome).toBe("Oficina QA");
+  await page.evaluate(() =>
+    Object.keys(localStorage)
+      .filter((k) => k.startsWith("ritmeia-oficina-"))
+      .forEach((k) => localStorage.removeItem(k)),
+  );
   await page.reload();
   await expect(page.getByText("Recibo disponível")).toBeVisible();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -884,6 +898,14 @@ test("recibo automático, reimpressão e bloqueio após estorno em outra sessão
   await imprimir.click();
   await expect(page).toHaveTitle("Imprimiu QA");
   await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => document.body.setAttribute("data-etiqueta", ""));
+  const etiqueta = page.locator("#etiqueta-maquina");
+  await expect(etiqueta).toBeVisible();
+  await expect(etiqueta).toContainText("OS-1401");
+  await expect(etiqueta).not.toContainText("Ficha QA");
+  await expect(etiqueta).not.toContainText("R$");
+  await expect(page.locator("#comprovante-entrada")).toBeHidden();
+  await page.evaluate(() => document.body.removeAttribute("data-etiqueta"));
   await page.evaluate(() => document.body.setAttribute("data-imprimir-recibo", ""));
   await expect(page.locator("#recibo-para-impressao")).toBeVisible();
   await expect(page.locator("#comprovante-entrada")).toBeHidden();

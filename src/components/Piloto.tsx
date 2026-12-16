@@ -48,7 +48,7 @@ export function Conexao() {
   return offline ? (
     <div
       role="alert"
-      className="bg-warning/25 text-warning-foreground text-sm flex gap-2 items-center p-3"
+      className="fixed z-50 bottom-20 inset-x-2 md:bottom-3 md:left-auto md:max-w-sm bg-card text-foreground shadow-lg border-2 border-warning rounded-xl pointer-events-none print:hidden text-sm flex gap-2 items-center p-3"
     >
       <WifiOff size={20} />
       Sem internet. Mantenha a tela aberta e confira o salvamento ao reconectar.

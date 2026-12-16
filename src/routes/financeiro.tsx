@@ -84,8 +84,15 @@ function Financeiro() {
   const encontra = filtroDeBuscaOrdem(busca);
   const visiveis = info.cobrancas.filter((o) => {
     if (!encontra(o)) return false;
+    if (filtro === "Entregue com saldo") return o.status === "Entregue";
     return filtro === "Todos" || (filtro === "Parcial" ? pago(o) > 0 : pago(o) === 0);
   });
+  const porCliente = new Map<string, typeof visiveis>();
+  for (const o of visiveis) {
+    const chave = o.clienteId || o.id;
+    if (!porCliente.has(chave)) porCliente.set(chave, []);
+    porCliente.get(chave)!.push(o);
+  }
   const cards = [
     ["Recebido no mês", info.recebido, "text-accent"],
     ["A receber", info.aberto, "text-destructive"],
@@ -224,6 +231,25 @@ function Financeiro() {
           <h2 className="mb-3 mt-1 font-extrabold tracking-tight">
             Saldos em aberto ({info.cobrancas.length})
           </h2>
+          {porCliente.size > 0 && (
+            <details className="mb-3 rounded-lg bg-secondary p-3">
+              <summary className="cursor-pointer font-semibold">
+                Conferir por cliente ({porCliente.size})
+              </summary>
+              {[...porCliente].map(([id, lista]) => (
+                <div key={id} className="border-t mt-3 pt-3">
+                  <strong>
+                    {lista[0]?.cliente} · {moeda(somarReais(lista.map(saldo)))}
+                  </strong>
+                  {lista.map((o) => (
+                    <Link className="block py-3" key={o.id} to="/ordem/$id" params={{ id: o.id }}>
+                      {o.numero} · {o.status} · {moeda(saldo(o))}
+                    </Link>
+                  ))}
+                </div>
+              ))}
+            </details>
+          )}
           <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
             <input
               aria-label="Buscar ordem ou cliente"
@@ -245,6 +271,7 @@ function Financeiro() {
               className={campo}
             >
               <option>Todos</option>
+              <option>Entregue com saldo</option>
               <option>Parcial</option>
               <option>Sem pagamento</option>
             </select>

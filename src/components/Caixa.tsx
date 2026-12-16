@@ -38,12 +38,22 @@ export function Caixa() {
       ativo = false;
     };
   }, [dia, versao]);
-  const igual =
-    ultimo && Object.entries(valores).every(([k, v]) => JSON.parse(ultimo.detalhe)[k] === v);
+  const igual = (() => {
+    if (!ultimo) return false;
+    try {
+      const dados = JSON.parse(ultimo.detalhe);
+      return Object.entries(valores).every(([k, v]) => dados?.[k] === v);
+    } catch {
+      return false;
+    }
+  })();
+  const entradas = movimentos.filter((p) => !p.estorno);
+  const devolucoes = movimentos.filter((p) => p.estorno);
+  const liquido = somarReais(movimentos.map((p) => p.valor));
   async function fechar() {
     if (
       !window.confirm(
-        "Conferiu Pix, dinheiro e cartão? Este registro guarda os totais do dia. O caixa pode ser atualizado depois.",
+        `Fechar o dia ${dia.split("-").reverse().join("/")} em ${moeda(liquido)}? Conferiu Pix, dinheiro e cartão? Este registro guarda os totais do dia. O caixa pode ser atualizado depois.`,
       )
     )
       return;
@@ -170,7 +180,10 @@ export function Caixa() {
         />
       </div>
       <p className="text-sm text-muted-foreground">
-        Recebimentos menos estornos · horário de Brasília
+        {entradas.length} recebimento(s) · {moeda(somarReais(entradas.map((p) => p.valor)))}
+        <br />
+        {devolucoes.length} estorno(s) · {moeda(somarReais(devolucoes.map((p) => p.valor)))} ·
+        horário de Brasília
       </p>
       <dl className="my-3 divide-y">
         {formas.map((f) => (

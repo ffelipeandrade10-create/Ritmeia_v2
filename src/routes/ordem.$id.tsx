@@ -5,6 +5,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { HistoricoMaquina } from "@/components/HistoricoMaquina";
 import { ComprovanteEntrada } from "@/components/ComprovanteEntrada";
 import { CobrancaAssistida } from "@/components/CobrancaAssistida";
 import { Fechamento } from "@/components/Fechamento";
@@ -78,6 +79,7 @@ function Ficha({ id }: { id: string }) {
   const [salvandoPagamento, setSalvandoPagamento] = useState(false);
   const [erroPagamento, setErroPagamento] = useState("");
   const [salvandoOrdem, setSalvandoOrdem] = useState(false);
+  const [ultimoItem, lembrarItem] = useState("");
   const [erroOrdem, setErroOrdem] = useState("");
 
   async function executarAlteracao(acao: () => Promise<void>): Promise<boolean> {
@@ -170,6 +172,7 @@ function Ficha({ id }: { id: string }) {
           ))}
         </nav>
         {["Pronta", "Entregue"].includes(ordem.status) && <EmissaoManual ordem={ordem} />}
+        <HistoricoMaquina key={ordem.id} ordem={ordem} />
         <Recibo ordem={ordem} />
         {["Pronta", "Entregue"].includes(ordem.status) && <Fechamento ordem={ordem} />}
         <ComprovanteEntrada key={ordem.id} ordem={ordem} />
@@ -339,7 +342,7 @@ function Ficha({ id }: { id: string }) {
                 </span>
                 <span className="text-sm font-semibold">{moeda(i.valor)}</span>
                 <button
-                  disabled={salvandoOrdem || salvandoPagamento}
+                  disabled={ordem.status === "Entregue" || salvandoOrdem || salvandoPagamento}
                   onClick={() => {
                     if (
                       !window.confirm(
@@ -347,7 +350,7 @@ function Ficha({ id }: { id: string }) {
                       )
                     )
                       return;
-                    void executarAlteracao(() => removerItem(ordem.id, i.id));
+                    void executarAlteracao(() => removerItem(ordem.id, i.id, ordem.revisao));
                   }}
                   aria-label={"Remover " + i.descricao}
                   className="inline-flex items-center justify-center min-h-12 min-w-12"
@@ -361,71 +364,100 @@ function Ficha({ id }: { id: string }) {
             ) : null}
           </div>
 
-          {ordem.status !== "Entregue" && <PecaEstoque key={ordem.revisao} ordem={ordem} />}
-          <div className="mt-4 space-y-2">
-            <label className="block font-semibold text-sm">
-              Descrição do item
-              <input
-                className={campo}
-                placeholder="Descrição"
-                value={item.descricao}
-                onChange={(e) => setItem((p) => ({ ...p, descricao: e.target.value }))}
-              />
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="block font-semibold text-sm">
-                Tipo de item
-                <select
-                  className={campo}
-                  value={item.tipo}
-                  onChange={(e) => setItem((p) => ({ ...p, tipo: e.target.value }))}
-                >
-                  <option>Peça</option>
-                  <option>Mão de obra</option>
-                </select>
-              </label>
-              <label className="block font-semibold text-sm">
-                Preço (R$)
-                <input
-                  className={campo}
-                  inputMode="decimal"
-                  placeholder="Valor R$"
-                  value={item.valor}
-                  onChange={(e) => setItem((p) => ({ ...p, valor: e.target.value }))}
-                />
-              </label>
-            </div>
-            <Conferencia texto={item.valor} />
+          {ordem.status !== "Entregue" && ordem.itens.at(-1)?.id === ultimoItem && (
             <button
+              className="my-2 text-accent font-semibold"
               disabled={salvandoOrdem || salvandoPagamento}
               onClick={async () => {
-                const valor = lerReais(item.valor);
                 if (
-                  !item.descricao.trim() ||
-                  !item.valor.trim() ||
-                  !Number.isFinite(valor) ||
-                  valor < 0
-                ) {
-                  setErroOrdem("Informe uma descrição e um valor válido.");
+                  !window.confirm(
+                    "Desfazer o último lançamento de " + moeda(ordem.itens.at(-1)!.valor) + "?",
+                  )
+                )
                   return;
-                }
-                const ok = await executarAlteracao(() =>
-                  adicionarItem(ordem.id, {
-                    descricao: item.descricao.trim(),
-                    tipo: item.tipo as "Peça" | "Mão de obra",
-                    valor,
-                  }),
-                );
-                if (ok) {
-                  confirmar("Item adicionado.");
-                  setItem({ descricao: "", tipo: "Peça", valor: "" });
+                if (
+                  await executarAlteracao(() => removerItem(ordem.id, ultimoItem, ordem.revisao))
+                ) {
+                  lembrarItem("");
+                  confirmar("Lançamento desfeito.");
                 }
               }}
-              className="w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground"
             >
-              Adicionar item
+              Desfazer último item
             </button>
-          </div>
+          )}
+          {ordem.status !== "Entregue" && <PecaEstoque key={ordem.revisao} ordem={ordem} />}
+          {ordem.status !== "Entregue" && (
+            <div className="mt-4 space-y-2">
+              <label className="block font-semibold text-sm">
+                Descrição do item
+                <input
+                  className={campo}
+                  placeholder="Descrição"
+                  value={item.descricao}
+                  onChange={(e) => setItem((p) => ({ ...p, descricao: e.target.value }))}
+                />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="block font-semibold text-sm">
+                  Tipo de item
+                  <select
+                    className={campo}
+                    value={item.tipo}
+                    onChange={(e) => setItem((p) => ({ ...p, tipo: e.target.value }))}
+                  >
+                    <option>Peça</option>
+                    <option>Mão de obra</option>
+                  </select>
+                </label>
+                <label className="block font-semibold text-sm">
+                  Preço (R$)
+                  <input
+                    className={campo}
+                    inputMode="decimal"
+                    placeholder="Valor R$"
+                    value={item.valor}
+                    onChange={(e) => setItem((p) => ({ ...p, valor: e.target.value }))}
+                  />
+                </label>
+              </div>
+              <Conferencia texto={item.valor} />
+              <button
+                disabled={salvandoOrdem || salvandoPagamento}
+                onClick={async () => {
+                  const valor = lerReais(item.valor);
+                  if (
+                    !item.descricao.trim() ||
+                    !item.valor.trim() ||
+                    !Number.isFinite(valor) ||
+                    valor < 0
+                  ) {
+                    setErroOrdem("Informe uma descrição e um valor válido.");
+                    return;
+                  }
+                  const ok = await executarAlteracao(async () => {
+                    const salvo = await adicionarItem(
+                      ordem.id,
+                      {
+                        descricao: item.descricao.trim(),
+                        tipo: item.tipo as "Peça" | "Mão de obra",
+                        valor,
+                      },
+                      ordem.revisao,
+                    );
+                    lembrarItem(salvo);
+                  });
+                  if (ok) {
+                    confirmar("Item adicionado.");
+                    setItem({ descricao: "", tipo: "Peça", valor: "" });
+                  }
+                }}
+                className="w-full rounded-xl bg-primary py-3 font-bold text-primary-foreground"
+              >
+                Adicionar item
+              </button>
+            </div>
+          )}
 
           <div className="mt-4 space-y-1 border-t border-border pt-3 text-sm font-semibold">
             <div className="flex justify-between">

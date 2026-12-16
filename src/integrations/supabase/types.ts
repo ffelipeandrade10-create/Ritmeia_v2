@@ -8,6 +8,34 @@ export type Database = {
   };
   public: {
     Tables: {
+      perfil_oficina: {
+        Row: {
+          id: string;
+          user_id: string;
+          nome: string;
+          localidade: string;
+          cnpj: string;
+          logo: string;
+          revisao: number;
+        };
+        Insert: {
+          id?: string;
+          user_id?: string;
+          nome: string;
+          localidade: string;
+          cnpj?: string;
+          logo?: string;
+          revisao?: number;
+        };
+        Update: {
+          nome?: string;
+          localidade?: string;
+          cnpj?: string;
+          logo?: string;
+          revisao?: number;
+        };
+        Relationships: [];
+      };
       entrada_comprovantes: {
         Row: { ordem_id: string; acessorios: string; fotos: string[] };
         Insert: { ordem_id: string; acessorios: string; fotos: string[] };

@@ -30,6 +30,7 @@ export type Item = {
 };
 
 export type Evento = {
+  garantia?: { ate: string; cobertura: string } | null;
   orcamento?: string;
   data: string;
   texto: string;
@@ -180,6 +181,7 @@ export function limparOrdens() {
   ++sessaoVersao;
   usuarioAtivo = null;
   requisicoesPagamento.clear();
+  pendentesItem.clear();
   state = [];
   emit();
 }
@@ -226,7 +228,14 @@ async function update(id: string, fn: (o: Ordem) => Ordem): Promise<void> {
     const { data, error } = await supabase.from("ordens").select("*").eq("id", id).single();
     if (error || !data) throw new Error("Não foi possível consultar a ordem. Confira a conexão.");
     const atual = fromRow(data as Row);
+    if (usuarioDaOperacao !== usuarioAtivo || versaoDaOperacao !== sessaoVersao)
+      throw Error("Sessão alterada. Abra a ordem novamente.");
     const alterada = fn(atual);
+    if (alterada === atual) {
+      state = state.map((o) => (o.id === id ? atual : o));
+      emit();
+      return;
+    }
     // Only mutable nonfinancial fields; never overwrite payments during a concurrent edit.
     const { data: salva, error: erroSalvar } = await supabase
       .from("ordens")
@@ -405,23 +414,93 @@ export async function usarPeca(o: Ordem, peca: string, valor: number, id: string
   await loadOrdens();
 }
 
-export async function adicionarItem(id: string, item: Omit<Item, "id">) {
-  const agora = new Date().toISOString();
-  await update(id, (o) => ({
-    ...o,
-    itens: [...o.itens, { ...item, id: uid() }],
-    historico: [
-      ...o.historico,
-      { data: agora, texto: `${item.tipo} adicionada: ${item.descricao}` },
-    ],
-  }));
+const pendentesItem = new Map<string, string>();
+
+export async function adicionarItem(id: string, item: Omit<Item, "id">, revisao?: number) {
+  const conta = usuarioAtivo,
+    versao = sessaoVersao;
+  const assinatura = new TextEncoder().encode(
+    JSON.stringify([item.descricao.trim(), item.tipo, Math.round(item.valor * 100)]),
+  );
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", assinatura)), (x) =>
+    x.toString(16).padStart(2, "0"),
+  ).join("");
+  if (!conta || versao !== sessaoVersao) throw Error("Sessão alterada. Confira a ordem.");
+  const chave = "ritmeia-item-v1:" + conta + ":" + id + ":" + hash;
+  let pedido = pendentesItem.get(chave);
+  try {
+    pedido ??= sessionStorage.getItem(chave) ?? undefined;
+  } catch {
+    /* memória */
+  }
+  const itemId = pedido ?? uid();
+  pendentesItem.set(chave, itemId);
+  try {
+    sessionStorage.setItem(chave, itemId);
+  } catch {
+    /* memória */
+  }
+  await update(id, (o) => {
+    if (o.itens.some((i) => i.id === itemId)) return o;
+    if (o.status === "Entregue") throw Error("Desfaça a entrega antes de alterar os itens.");
+    if (revisao !== undefined && revisao !== o.revisao)
+      throw Error("A ordem mudou. Atualize e confira os itens antes de continuar.");
+    return {
+      ...o,
+      itens: [...o.itens, { ...item, id: itemId }],
+      historico: [
+        ...o.historico,
+        { data: new Date().toISOString(), texto: item.tipo + " adicionada: " + item.descricao },
+      ],
+    };
+  });
+  pendentesItem.delete(chave);
+  try {
+    sessionStorage.removeItem(chave);
+  } catch {
+    /* memória */
+  }
+  return itemId;
 }
 
-export async function removerItem(id: string, itemId: string) {
+export async function registrarGarantia(ordem: Ordem, garantia: Evento["garantia"]) {
+  await update(ordem.id, (o) => {
+    if (o.revisao !== ordem.revisao || !["Pronta", "Entregue"].includes(o.status))
+      throw Error("Confira a etapa e atualize a ordem.");
+    if (
+      garantia &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(garantia.ate) ||
+        !garantia.cobertura.trim() ||
+        garantia.cobertura.length > 240)
+    )
+      throw Error("Confira a data e a cobertura.");
+    const texto = garantia
+      ? "Garantia informada até " +
+        garantia.ate.split("-").reverse().join("/") +
+        " · " +
+        garantia.cobertura
+      : "Anotação de garantia removida";
+    return {
+      ...o,
+      historico: [
+        ...o.historico,
+        { data: new Date().toISOString(), texto, garantia: garantia ?? null },
+      ],
+    };
+  });
+}
+
+export async function removerItem(id: string, itemId: string, revisao?: number) {
   const agora = new Date().toISOString();
   await update(id, (o) => {
     const removido = o.itens.find((i) => i.id === itemId);
     if (!removido) return o;
+    if (o.status === "Entregue" || (revisao !== undefined && revisao !== o.revisao))
+      throw Error("Confira a etapa e atualize a ordem antes de remover.");
+    if (somarReais(o.itens.filter((i) => i.id !== itemId).map((i) => i.valor)) < pago(o))
+      throw Error(
+        "O novo total ficaria menor que o valor pago. Confira os recebimentos antes de remover.",
+      );
     return {
       ...o,
       itens: o.itens.filter((i) => i.id !== itemId),

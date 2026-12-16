@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Search, Plus, ArrowRight } from "lucide-react";
 import { useOrdens } from "@/lib/oficina-store";
 import { useClientes, useEquipamentos } from "@/lib/clientes-store";
-import { filtroDeBuscaOrdem, normalizar } from "@/lib/busca-ordem";
+import { filtroDeBuscaOrdem, normalizar, numeroBusca } from "@/lib/busca-ordem";
 
 export function BuscaBalcao() {
   const [busca, digitar] = useState("");
@@ -12,7 +12,13 @@ export function BuscaBalcao() {
     clientes = useClientes(),
     maquinas = useEquipamentos();
   const filtro = filtroDeBuscaOrdem(termo);
-  const lista = termo ? ordens.filter(filtro).slice(0, 5) : [];
+  const numero = numeroBusca(termo);
+  const lista = termo ? ordens.filter(filtro) : [];
+  if (numero)
+    lista.sort(
+      (a, b) => Number(numeroBusca(b.numero) === numero) - Number(numeroBusca(a.numero) === numero),
+    );
+  lista.splice(5);
   const ids = new Set(
     termo
       ? maquinas
@@ -49,7 +55,7 @@ export function BuscaBalcao() {
         </label>
         <Link
           to="/nova"
-          className="inline-flex items-center justify-center gap-2 min-h-12 px-6 rounded-lg bg-accent text-accent-foreground font-bold"
+          className="inline-flex items-center justify-center gap-2 min-h-14 text-lg px-6 rounded-lg bg-accent text-accent-foreground font-bold"
         >
           <Plus size={20} />
           Nova entrada

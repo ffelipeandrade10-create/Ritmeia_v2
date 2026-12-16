@@ -23,3 +23,13 @@ export function formatarCnpj(texto: string) {
   }
   return base.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
 }
+
+export function garantiaAtual(o: Ordem) {
+  return [...o.historico].reverse().find((e) => e.garantia !== undefined)?.garantia;
+}
+export function textoGarantia(o: Ordem) {
+  const g = garantiaAtual(o);
+  return g
+    ? "Garantia informada até " + g.ate.split("-").reverse().join("/") + " · " + g.cobertura
+    : "";
+}

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +59,31 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
         <Printer className="h-4 w-4" />{" "}
         {erro ? "Imprimir sem os anexos indisponíveis" : "Imprimir comprovante de entrada"}
       </button>
+      <button
+        type="button"
+        className="min-h-12 rounded-xl border px-4 font-semibold print:hidden"
+        onClick={() => {
+          document.body.setAttribute("data-etiqueta", "");
+          try {
+            window.print();
+          } finally {
+            document.body.removeAttribute("data-etiqueta");
+          }
+        }}
+      >
+        Imprimir etiqueta
+      </button>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div id="etiqueta-maquina" className="hidden">
+            <strong style={{ fontSize: "22pt" }}>{ordem.numero}</strong>
+            <p>{[ordem.tipoMaquina, ordem.marca, ordem.modelo].filter(Boolean).join(" ")}</p>
+            {ordem.serie && <p>Série {ordem.serie}</p>}
+            <p>Entrada em {dataHora(ordem.criadaEm)}</p>
+          </div>,
+          document.body,
+        )}
+      <style>{`@media print {body[data-etiqueta]>:not(#etiqueta-maquina){display:none!important}body[data-etiqueta]>#etiqueta-maquina{display:block!important;overflow-wrap:anywhere;color:black;background:white;width:72mm;max-width:100%;padding:3mm;border:1px dashed black;break-inside:avoid}}`}</style>
       <style>{`@media print {
       body:has(#comprovante-entrada) :is(nav,aside,header) {display:none!important}
       body:has(#comprovante-entrada) main *:not(:has(#comprovante-entrada)):not(#comprovante-entrada):not(#comprovante-entrada *) {display:none!important}

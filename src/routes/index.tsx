@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import { Pendencias } from "@/components/Pendencias";
 import { BuscaBalcao } from "@/components/BuscaBalcao";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -35,6 +37,14 @@ export const Route = createFileRoute("/")({
 
 function Painel() {
   const ordens = useOrdens();
+  const [simples, mudar] = useState(true);
+  useEffect(() => {
+    try {
+      mudar(localStorage.getItem("ritmeia-painel") !== "completo");
+    } catch {
+      /* preferência opcional */
+    }
+  }, []);
 
   const emManutencao = ordens.filter((o) => o.status === "Em manutenção");
   const prontas = ordens.filter((o) => o.status === "Pronta");
@@ -76,7 +86,7 @@ function Painel() {
       cor: "bg-secondary",
     },
     {
-      label: "Para retirar",
+      label: prontas.length ? "Avisar para retirar" : "Para retirar",
       n: prontas.length,
       icon: PackageCheck,
       etapa: "Pronta",
@@ -101,6 +111,23 @@ function Painel() {
     >
       <section className="mb-4">
         <BuscaBalcao />
+        <label className="inline-flex min-h-11 items-center gap-2 font-semibold">
+          <input
+            type="checkbox"
+            className="size-5 accent-current"
+            checked={simples}
+            onChange={(e) => {
+              mudar(e.target.checked);
+              try {
+                localStorage.setItem("ritmeia-painel", e.target.checked ? "simples" : "completo");
+              } catch {
+                /* preferência opcional */
+              }
+            }}
+          />
+          Modo simples
+        </label>
+        <Pendencias />
         <div className="flex flex-wrap gap-x-5 mt-2 text-sm font-semibold md:hidden">
           <Link to="/estoque" className="inline-flex items-center min-h-11 gap-2">
             <Boxes size={18} />
@@ -138,31 +165,29 @@ function Painel() {
       {ordens.length > 0 && (
         <>
           <h2 className="mb-3 font-bold text-lg">Hoje na oficina</h2>
-          <div
-            className="grid grid-cols-1 sm:grid-cols-5 border-y border-border divide-y sm:divide-y-0 sm:divide-x"
-            aria-label="Resumo da oficina"
-          >
-            {cards.map((c) => (
-              <Link
-                key={c.etapa}
-                to="/ordens"
-                search={{ etapa: c.etapa }}
-                className="flex items-center gap-3 sm:gap-0 sm:block py-2 px-1 hover:bg-secondary sm:p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className={"rounded-xl p-2 " + c.cor}>
-                    <c.icon size={18} />
-                  </span>
-                  <strong className="text-2xl">{c.n}</strong>
-                  <ChevronRight
-                    size={16}
-                    className="ml-auto hidden lg:block text-muted-foreground"
-                  />
-                </div>
-                <p className="sm:mt-2 text-sm font-semibold">{c.label}</p>
-                <ChevronRight size={16} className="ml-auto sm:hidden" />
-              </Link>
-            ))}
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" aria-label="Resumo da oficina">
+            {cards
+              .filter((c) => !simples || c.n > 0 || ["Para hoje", "Pronta"].includes(c.etapa))
+              .map((c) => (
+                <Link
+                  key={c.etapa}
+                  to="/ordens"
+                  search={{ etapa: c.etapa }}
+                  className="block rounded-xl border bg-card p-3 hover:bg-secondary"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className={"rounded-xl p-2 " + c.cor}>
+                      <c.icon size={18} />
+                    </span>
+                    <strong className="text-2xl">{c.n}</strong>
+                    <ChevronRight
+                      size={16}
+                      className="ml-auto hidden lg:block text-muted-foreground"
+                    />
+                  </div>
+                  <p className="sm:mt-2 text-sm font-semibold">{c.label}</p>
+                </Link>
+              ))}
           </div>
         </>
       )}

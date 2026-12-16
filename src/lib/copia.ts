@@ -12,6 +12,7 @@ export const tabelas = [
   "entrada_comprovantes",
   "entrada_complementos",
   "piloto_eventos",
+  "perfil_oficina",
 ] as const;
 export type Tabela = (typeof tabelas)[number];
 type Registro = Record<string, unknown>;
@@ -91,6 +92,7 @@ export async function abrir(arquivo: Uint8Array, senha: string) {
     arquivo.slice(36),
   );
   const copia = JSON.parse(new TextDecoder().decode(bytes)) as Copia;
+  if (copia.dados && copia.dados.perfil_oficina === undefined) copia.dados.perfil_oficina = [];
   if (
     !copia.conta ||
     !Number.isFinite(Date.parse(copia.data)) ||

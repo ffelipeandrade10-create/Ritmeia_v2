@@ -49,3 +49,17 @@ test("Excel mantém telefones como texto, valores numéricos e fórmulas inertes
   expect(s).toContain("<v>12.5</v>");
   expect(s).not.toContain("<f>");
 });
+
+import { filtroDeBuscaOrdem } from "../src/lib/busca-ordem";
+test("busca combina palavras, número curto e telefone", () => {
+  const o = {
+    numero: "OS-0042",
+    cliente: "João da Silva",
+    telefone: "35999991234",
+    tipoMaquina: "Roçadeira",
+    marca: "Stihl",
+  } as Ordem;
+  for (const termo of ["os 42", "OS-42", "roca joao", "silva stihl", "(35) 99999-1234"])
+    expect(filtroDeBuscaOrdem(termo)(o)).toBe(true);
+  expect(filtroDeBuscaOrdem("os 43")(o)).toBe(false);
+});

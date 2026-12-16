@@ -175,6 +175,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261214220000_equipe.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261215043734_oficina_fluxo.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261215045941_piloto.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261216025821_oficina_diaria.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/diaria.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/tests/deployment-preflight.sql
       - name: Verify inventory ledger and owner isolation
         run: psql -X -v ON_ERROR_STOP=1 -f supabase/tests/estoque.sql

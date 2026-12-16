@@ -124,6 +124,14 @@ function Equipe() {
       {erro && <p role="alert">Falha ao consultar a equipe. Tente atualizar.</p>}
       <section className={bloco}>
         <h3 className="font-bold">Convidar para a equipe</h3>
+        <ol className="list-decimal pl-5 space-y-1">
+          <li>Entre na conta que guarda as ordens da oficina.</li>
+          <li>Escolha o acesso e envie o link em conversa privada.</li>
+          <li>
+            A outra pessoa abre o link com a própria conta cadastrada e aceita o convite. A fila
+            compartilhada aparece em Equipe.
+          </li>
+        </ol>
         <p className="text-sm">
           A consulta mostra número, tipo de máquina, prazo e andamento das ordens abertas. O técnico
           também vê o relato técnico e pode mudar o andamento. Só você registra a entrega e acessa
