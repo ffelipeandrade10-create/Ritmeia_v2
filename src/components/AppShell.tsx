@@ -267,7 +267,7 @@ export function AppShell({
           className="flex items-center gap-3 rounded-2xl px-3 py-3"
           aria-label="Ritmeia — ir para o início"
         >
-          <RitmeiaBrand />
+          <RitmeiaBrand className="[&_img]:rounded-[22%] [&_img]:ring-1 [&_img]:ring-white/30" />
         </Link>
         <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/75">
           Oficina
@@ -309,7 +309,7 @@ export function AppShell({
         <header className="sticky top-0 z-10 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-lg sm:px-6 md:px-8 md:py-5">
           <div className="mx-auto flex w-full max-w-6xl items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center text-foreground md:hidden">
-              <RitmeiaSymbol className="h-7 w-7" />
+              <RitmeiaSymbol className="h-9 w-9" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-accent md:hidden">

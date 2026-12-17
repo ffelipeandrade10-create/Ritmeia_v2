@@ -1,8 +1,8 @@
-const CACHE = "ritmeia-static-v1";
+const CACHE = "ritmeia-static-v2";
 const SAFE_ASSETS = ["/ritmeia-mark.svg"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SAFE_ASSETS)));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.add("/ritmeia-mark.svg?v=2")));
   self.skipWaiting();
 });
 
@@ -11,7 +11,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("ritmeia-static-") && key !== CACHE)
+            .map((key) => caches.delete(key)),
+        ),
       ),
   );
   self.clients.claim();

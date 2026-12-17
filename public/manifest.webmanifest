@@ -6,14 +6,17 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#FCFAF7",
-  "theme_color": "#1F2328",
+  "theme_color": "#123234",
   "lang": "pt-BR",
   "icons": [
     {
-      "src": "/ritmeia-mark.svg",
+      "src": "/ritmeia-mark.svg?v=2",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+      "purpose": "any"
+    },
+    { "src": "/ritmeia-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/ritmeia-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/ritmeia-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
