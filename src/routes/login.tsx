@@ -428,8 +428,8 @@ function Login() {
               </label>
               <p className="text-sm">
                 Seu nome, e-mail e oficina identificam a conta. A verificação contra robôs usa o
-                Cloudflare Turnstile. Você pode exportar os registros e solicitar a exclusão em
-                Minhas oficinas.
+                Cloudflare Turnstile. Toque no nome da oficina para baixar seus dados ou solicitar a
+                exclusão da conta em Opções avançadas.
               </p>
             </>
           )}
