@@ -160,7 +160,7 @@ function Login() {
         setSenha("");
         confirmar("");
         setMsg(
-          "Confira seu e-mail para ativar a oficina. Se você já tem conta, entre ou recupere sua senha.",
+          "Confira seu e-mail para ativar a conta. Se você já tem conta, entre ou recupere sua senha.",
         );
         return;
       }
@@ -171,7 +171,9 @@ function Login() {
       if (error) throw error;
     } catch (error) {
       if (isAuthError(error) && error.code === "invalid_credentials") {
-        setMsg("E-mail ou senha incorretos.");
+        setMsg(
+          "E-mail ou senha incorretos. Se for seu primeiro acesso, abra o link do e-mail mais recente.",
+        );
       } else if (isAuthError(error) && error.code === "email_not_confirmed") {
         setMsg("Confirme seu e-mail pelo link recebido antes de entrar.");
       } else if (isAuthError(error) && error.status === 429) {
@@ -331,16 +333,16 @@ function Login() {
         <div className="mb-7">
           <RitmeiaBrand />
           <h1
-            aria-label={criando ? "Ritmeia · Cadastrar oficina" : "Ritmeia · Entrar na oficina"}
+            aria-label={criando ? "Ritmeia · Criar conta" : "Ritmeia · Entrar na oficina"}
             className="mt-6 text-xl font-bold tracking-tight"
           >
-            {criando ? "Cadastrar oficina" : "Entrar na oficina"}
+            {criando ? "Criar conta" : "Entrar na oficina"}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             {criando
-              ? "Crie sua primeira oficina. Confirme o e-mail antes de entrar."
+              ? "Sua conta começa com uma oficina vazia. Você vai receber um e-mail de confirmação."
               : politica?.aberto
-                ? "Já tem uma oficina? Entre com seu e-mail."
+                ? "Entre com seu e-mail e senha ou crie uma conta grátis."
                 : "No primeiro acesso, abra o convite recebido por e-mail para criar a senha."}
           </p>
         </div>
@@ -459,7 +461,7 @@ function Login() {
             }}
             className="mt-3 min-h-12 border w-full font-bold rounded-xl"
           >
-            {criando ? "Voltar para entrar" : "Criar minha oficina"}
+            {criando ? "Voltar para entrar" : "Criar conta grátis"}
           </button>
         )}
         {!criando && (

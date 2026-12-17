@@ -41,7 +41,7 @@ test("cadastro fechado não oferece conta e deixa recuperar senha", async ({ pag
   );
   await page.goto("/login");
   await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
-  await expect(page.getByText("Criar minha oficina")).toHaveCount(0);
+  await expect(page.getByText("Criar conta grátis")).toHaveCount(0);
   await page.getByText("Esqueci a senha").click();
   await expect(page.getByText("Enviar link de recuperação")).toBeEnabled();
 });
@@ -67,7 +67,7 @@ test("criar oficina em 320px exige verificação, valida senhas e pede confirma�
     return r.fulfill({ json: { aberto: true, captcha: "site-key-de-teste" } });
   });
   await page.goto("/login");
-  await page.getByText("Criar minha oficina").click();
+  await page.getByText("Criar conta grátis").click();
   await page.getByLabel("Seu nome").fill("Teste");
   await page.getByLabel("Nome da oficina").fill("Oficina QA");
   await page.getByLabel("E-mail", { exact: true }).fill("oficina@example.com");
@@ -131,7 +131,11 @@ test("a filial escolhida persiste na aba e não mistura clientes", async ({ page
   });
   await page.goto("/");
   await expect(page.getByText("Primeiro cliente QA")).toBeVisible();
-  await page.getByRole("button", { name: "Principal QA" }).click();
+  await expect(page.getByRole("button", { name: /Trocar de oficina/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Configurações da conta" }).click();
+  await expect(page.getByText("Criar outra oficina")).toBeHidden();
+  await expect(page.getByText("Equipe e convites →")).toBeVisible();
+  await page.getByText("Opções avançadas").click();
   await page.getByText("Criar outra oficina").click();
   await page.getByLabel("Nome da nova oficina").fill("Filial QA");
   page.once("dialog", (d) => void d.accept());
@@ -140,7 +144,7 @@ test("a filial escolhida persiste na aba e não mistura clientes", async ({ page
   await expect(page.getByText("Primeiro cliente QA")).toHaveCount(0);
   await page.reload();
   await expect(page.getByText("Outro cliente QA")).toBeVisible();
-  await page.getByRole("button", { name: "Filial QA" }).click();
+  await page.getByRole("button", { name: "Trocar de oficina · Filial QA" }).click();
   await expect(page.getByText("Administração do Ritmeia")).toHaveCount(0);
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: /Principal QA/ }).click();
