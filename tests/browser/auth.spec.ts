@@ -115,7 +115,7 @@ for (const tipo of ["recovery", "invite"]) {
     expect(atualizacoes).toBe(0);
     await page.getByLabel("Repita a nova senha").fill("teste-ficticio");
     await page.getByText("Salvar nova senha").click();
-    await expect(page).toHaveURL("http://127.0.0.1:4188/");
+    await expect(page).toHaveURL("/");
     expect(atualizacoes).toBe(1);
   });
 }

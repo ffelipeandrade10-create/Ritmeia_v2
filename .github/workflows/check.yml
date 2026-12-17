@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias, oficina-netlify, fase16-oficinas]
+    branches: [feature/oficinia-v06-financeiro, feature/oficinia-v07-integridade, feature/oficinia-v08-cobranca-assistida, feature/oficinia-v09-independente, audit/oficinia-fases-1-3, feature/oficinia-v10-layout-mobile, feature/ritmeia-v11-clientes, feature/ritmeia-v12-integracoes, feature/ritmeia-v13-melhorias, oficina-netlify, fase16-oficinas, fase17-balcao]
 jobs:
   build:
     runs-on: ubuntu-latest
