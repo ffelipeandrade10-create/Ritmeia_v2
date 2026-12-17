@@ -1087,3 +1087,56 @@ test("ordem mista separa parcelas, resumo, XML de teste e relatório sem emitir"
   expect((await excel).suggestedFilename()).toMatch(/conferencia-.*xlsx/);
   expect(transmitiu).toBe(false);
 });
+
+test.describe("Navegação com selo da hospedagem", () => {
+  test.use({ hasTouch: true });
+  test("os cinco atalhos ficam fora do iframe e respondem ao toque", async ({ page }) => {
+    await autenticarTeste(page);
+    await page.route("https://example.supabase.co/**", (r) => r.fulfill({ json: [] }));
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/");
+    const nav = page.getByRole("navigation", { name: "Navegação inferior" });
+    await expect(nav).toBeVisible();
+    const normal = await nav.evaluate((n) => n.getBoundingClientRect().height);
+    await page.evaluate(() => {
+      const selo = document.createElement("iframe");
+      selo.id = "nl-badge-frame";
+      selo.title = "Powered by Netlify";
+      selo.style.cssText =
+        "position:fixed;right:0;bottom:0;width:194px;height:64px;border:0;z-index:2147483647";
+      document.body.appendChild(selo);
+    });
+    for (const width of [320, 390, 430, 740]) {
+      await page.setViewportSize({ width, height: width === 740 ? 360 : 650 });
+      const links = nav.getByRole("link");
+      await expect(links).toHaveCount(5);
+      for (const link of await links.all()) {
+        expect(
+          await link.evaluate(
+            (a) =>
+              a.getBoundingClientRect().bottom <=
+              document.getElementById("nl-badge-frame")!.getBoundingClientRect().top,
+          ),
+        ).toBe(true);
+        await link.tap({ trial: true });
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [nome, rota] of [
+      ["Financeiro", "/financeiro"],
+      ["Clientes", "/clientes"],
+      ["Agenda", "/agenda"],
+      ["Ordens", "/ordens"],
+      ["Início", "/"],
+    ] as const) {
+      await nav.getByRole("link", { name: nome, exact: true }).tap();
+      await expect(page).toHaveURL(rota);
+      await expect(page.locator("#nl-badge-frame")).toBeVisible();
+    }
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(nav).toBeHidden();
+    await page.locator("#nl-badge-frame").evaluate((el) => el.remove());
+    await page.setViewportSize({ width: 320, height: 568 });
+    expect(await nav.evaluate((n) => n.getBoundingClientRect().height)).toBe(normal);
+  });
+});

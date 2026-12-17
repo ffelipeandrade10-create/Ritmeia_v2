@@ -229,3 +229,30 @@
     opacity: 0.85;
   }
 }
+
+/* O iframe fixo da Netlify também intercepta toques na sua margem transparente. */
+@media screen and (width < 48rem) {
+  body:has(iframe#nl-badge-frame) {
+    --rodape-hospedagem: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:has(iframe#nl-badge-frame) nav[aria-label="Navegação inferior"] {
+    padding-bottom: calc(var(--rodape-hospedagem) + 8px);
+  }
+
+  body:has(iframe#nl-badge-frame) #conteudo-principal {
+    padding-bottom: calc(var(--rodape-hospedagem) + 8rem);
+  }
+
+  body:has(iframe#nl-badge-frame) #conteudo-principal .fixed.bottom-24 {
+    bottom: calc(var(--rodape-hospedagem) + 6rem);
+  }
+
+  body:has(iframe#nl-badge-frame) main:not(#conteudo-principal) {
+    padding-bottom: calc(var(--rodape-hospedagem) + 1rem);
+  }
+
+  html:has(iframe#nl-badge-frame) {
+    scroll-padding-bottom: 8rem;
+  }
+}
