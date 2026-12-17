@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Search, Plus, ArrowRight } from "lucide-react";
+import { Search, Plus } from "lucide-react";
 import { useOrdens } from "@/lib/oficina-store";
 import { useClientes, useEquipamentos } from "@/lib/clientes-store";
 import { filtroDeBuscaOrdem, normalizar, numeroBusca } from "@/lib/busca-ordem";
@@ -95,13 +95,6 @@ export function BuscaBalcao() {
           )}
         </div>
       )}
-      <Link
-        to="/ordens"
-        className="inline-flex items-center gap-1 min-h-11 font-semibold text-sm text-accent"
-      >
-        Buscar uma ordem
-        <ArrowRight size={16} />
-      </Link>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { multi } from "@/lib/empresa";
 import { normalizar } from "@/lib/busca-ordem";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -95,7 +96,7 @@ function abrirRascunho(chave: string) {
 }
 function Nova() {
   return (
-    <AppShell title="Nova entrada" subtitle="Só três campos obrigatórios">
+    <AppShell title="Nova entrada" subtitle="* Campo obrigatório">
       <EntradaAutenticada />
     </AppShell>
   );
@@ -406,7 +407,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
   ];
 
   return (
-    <form onSubmit={salvar} className="mx-auto max-w-2xl space-y-5">
+    <form onSubmit={salvar} className="mx-auto max-w-5xl space-y-4">
       {indicado &&
         (inicial.clienteId !== indicado.id ||
           (repeticao && inicial.equipamentoId !== repeticao)) && (
@@ -415,17 +416,15 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
             entrada de {indicado.nome}.
           </p>
         )}
-      <p className="text-sm text-muted-foreground">
-        Preencha os campos com <strong>*</strong>. Fotos e acessórios podem ser incluídos depois.
-      </p>
-      <fieldset className="min-w-0 space-y-5" disabled={!!ordemCriadaId || salvando}>
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+      <fieldset
+        className="min-w-0 grid gap-4 lg:grid-cols-2 items-stretch"
+        disabled={!!ordemCriadaId || salvando}
+      >
+        <section className="min-w-0 border-t-2 border-primary bg-card p-4 sm:p-5">
           <div className="mb-3">
-            <h2 className="text-lg font-extrabold tracking-tight">1. Quem trouxe a máquina?</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              No piloto, use um código como Ficha A-042. Deixe nomes, contatos, documentos e fotos
-              de clientes fora do sistema.
-            </p>{" "}
+            <h2 className="text-lg font-extrabold tracking-tight">
+              1. Quem trouxe a máquina?
+            </h2>{" "}
           </div>
 
           <div className="relative">
@@ -510,9 +509,14 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
               </label>
             </div>
           ) : null}
+          <p className="mt-3 text-sm text-muted-foreground">
+            {multi
+              ? "Use apenas os dados necessários para o atendimento."
+              : "Ambiente de teste. Use dados fictícios e deixe fotos de clientes fora do sistema."}
+          </p>
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+        <section className="min-w-0 border-t-2 border-primary bg-card p-4 sm:p-5">
           <div className="mb-3">
             <h2 className="text-lg font-extrabold tracking-tight">2. Qual é a máquina?</h2>{" "}
           </div>
@@ -618,7 +622,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
           ) : null}
         </section>
 
-        <section className="rounded-2xl border border-border bg-card p-4 shadow-[0_3px_14px_rgba(31,35,40,0.025)] sm:p-5">
+        <section className="min-w-0 lg:col-span-2 border-t-2 border-primary bg-card p-4 sm:p-5">
           <div className="mb-3">
             <h2 className="text-lg font-extrabold tracking-tight">3. O que aconteceu?</h2>{" "}
           </div>
@@ -766,7 +770,7 @@ function Formulario({ chave, reiniciar }: { chave: string; reiniciar: () => void
       <button
         type="submit"
         disabled={divergente || salvando || preparando}
-        className="min-h-14 w-full rounded-2xl bg-accent px-4 py-4 text-base font-extrabold text-accent-foreground shadow-sm disabled:opacity-50 active:opacity-90"
+        className="min-h-14 w-full rounded-lg bg-accent px-4 py-4 text-base font-extrabold text-accent-foreground shadow-sm disabled:opacity-50 active:opacity-90"
       >
         {salvando
           ? "Salvando entrada…"

@@ -30,9 +30,9 @@ export function MinhaConta({ conta }: { conta: Conta }) {
       void executar(async () => trocarEmpresa(id));
   }
   return (
-    <div className="print:hidden">
+    <div className="min-w-0 print:hidden">
       <button
-        className="flex gap-2 items-center max-w-full min-h-11 font-semibold text-sm text-accent"
+        className="flex gap-2 items-center max-w-full min-h-11 font-semibold text-sm text-foreground"
         aria-haspopup="dialog"
         onClick={() => dialog.current?.showModal()}
       >

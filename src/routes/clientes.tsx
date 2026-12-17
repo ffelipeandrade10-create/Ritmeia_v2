@@ -1,3 +1,4 @@
+import { multi } from "@/lib/empresa";
 import { normalizar } from "@/lib/busca-ordem";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
@@ -117,8 +118,9 @@ function Clientes() {
             </p>
             <h2 className="mt-1 text-lg font-extrabold tracking-tight">Novo cliente</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              No piloto, use um código como Ficha A-042. Deixe nomes, contatos, documentos e fotos
-              de clientes fora do sistema.
+              {multi
+                ? "Use apenas os dados necessários para o atendimento."
+                : "Ambiente de teste. Use dados fictícios e deixe fotos de clientes fora do sistema."}
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm font-semibold">

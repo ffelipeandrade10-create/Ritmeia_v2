@@ -14,6 +14,7 @@ import {
   X,
   Boxes,
   UsersRound,
+  RefreshCw,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useCallback, createContext, useContext, useEffect, useState, useRef } from "react";
@@ -260,7 +261,7 @@ export function AppShell({
       >
         Pular para o conteúdo
       </a>
-      <aside className="hidden overflow-y-auto w-[238px] lg:w-[264px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen">
+      <aside className="hidden overflow-y-auto w-[206px] lg:w-[234px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 text-sidebar-foreground md:sticky md:top-0 md:flex md:h-screen">
         <Link
           to="/"
           className="flex items-center gap-3 rounded-2xl px-3 py-3"
@@ -269,7 +270,7 @@ export function AppShell({
           <RitmeiaBrand />
         </Link>
         <p className="mb-2 mt-4 px-4 text-xs font-bold uppercase tracking-[0.15em] text-sidebar-foreground/75">
-          Oficina · Piloto
+          Oficina
         </p>
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
           {atalhos.map((n) => (
@@ -284,12 +285,14 @@ export function AppShell({
             </Link>
           ))}
         </nav>
-        <Link
-          to="/nova"
-          className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sidebar-primary px-3 py-3 text-sm font-extrabold text-sidebar-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-primary"
-        >
-          <Plus className="h-5 w-5" /> Nova entrada
-        </Link>
+        {title !== "Início" && title !== "Nova entrada" && (
+          <Link
+            to="/nova"
+            className="mt-3 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-sidebar-primary px-3 py-3 text-sm font-extrabold text-sidebar-primary-foreground shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-primary"
+          >
+            <Plus className="h-5 w-5" /> Nova entrada
+          </Link>
+        )}{" "}
         <div className="mt-4 border-t border-sidebar-border pt-5">
           <p className="px-4 text-xs text-sidebar-foreground/75">Minha conta</p>
           <button
@@ -305,7 +308,7 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-10 border-b border-border bg-card/95 px-4 py-3 backdrop-blur-lg sm:px-6 md:px-8 md:py-5">
           <div className="mx-auto flex w-full max-w-6xl items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-foreground md:hidden">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center text-foreground md:hidden">
               <RitmeiaSymbol className="h-7 w-7" />
             </span>
             <div className="min-w-0 flex-1">
@@ -316,10 +319,10 @@ export function AppShell({
                 {title}
               </h1>
               {subtitle ? (
-                <p className="truncate text-xs text-muted-foreground md:text-sm">{subtitle}</p>
+                <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
               ) : null}
             </div>
-            {title !== "Nova entrada" && (
+            {title !== "Nova entrada" && title !== "Início" && !title.startsWith("OS-") && (
               <Link
                 to="/nova"
                 aria-label="Nova entrada"
@@ -389,7 +392,7 @@ export function AppShell({
         </header>
         <main
           id="conteudo-principal"
-          className="min-w-0 flex-1 px-4 pb-32 pt-5 sm:px-6 md:px-8 md:pb-10 md:pt-8"
+          className="min-w-0 flex-1 px-4 pb-32 pt-1 sm:px-6 md:px-8 md:pb-10 md:pt-2"
         >
           <div className="mx-auto w-full max-w-6xl">
             {erroCarga ? (
@@ -412,17 +415,21 @@ export function AppShell({
                 )}
               </div>
             ) : null}
-            {pronto && estado.conta && <MinhaConta conta={estado.conta} />}
-            {pronto && !avisoAtualizacao && (
-              <button
-                type="button"
-                className="mb-2 text-sm font-semibold min-h-11 text-accent print:hidden"
-                onClick={sincronizar}
-                disabled={atualizando}
-              >
-                {atualizando ? "Atualizando…" : "Atualizar ordens e clientes · " + hora}
-              </button>
-            )}
+            <div className="flex items-center justify-between gap-2 mb-2 print:hidden">
+              {pronto && estado.conta && <MinhaConta conta={estado.conta} />}
+              {pronto && !avisoAtualizacao && (
+                <button
+                  type="button"
+                  aria-label={"Atualizar ordens e clientes · " + hora}
+                  className="flex gap-2 items-center shrink-0 text-sm font-medium min-h-11 text-muted-foreground hover:text-accent"
+                  onClick={sincronizar}
+                  disabled={atualizando}
+                >
+                  <RefreshCw size={15} className={atualizando ? "animate-spin" : ""} />
+                  {atualizando ? "Atualizando…" : "Atualizar · " + hora}
+                </button>
+              )}
+            </div>
             {avisoAtualizacao ? (
               <div role="status" className="mb-5 rounded-2xl border bg-secondary p-4 text-sm">
                 <p>Sem conexão para atualizar. O que aparece na tela pode estar desatualizado.</p>
@@ -451,7 +458,7 @@ export function AppShell({
                 <footer className="print:hidden mt-8 border-t pt-3">
                   <Relatar />
                   <p className="text-xs text-muted-foreground">
-                    Piloto · confira o caixa com o controle da oficina
+                    Confira o caixa com o controle da oficina.
                   </p>
                 </footer>
               </>

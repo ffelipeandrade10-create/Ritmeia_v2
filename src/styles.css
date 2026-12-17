@@ -196,3 +196,36 @@
     padding-inline: 0;
   }
 }
+
+@layer base {
+  main h2 {
+    font-size: 1.125rem;
+    line-height: 1.35;
+    letter-spacing: -0.018em;
+  }
+  main :is(button, a, summary) {
+    touch-action: manipulation;
+  }
+  main :is(button, a):focus-visible {
+    outline-offset: 2px;
+  }
+  main :is(input, textarea, select):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+@media screen {
+  main :is(.rounded-xl, .rounded-2xl) {
+    border-radius: 0.5rem;
+  }
+  main .text-xs {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+  }
+  main :is(button, a)[class*="bg-accent"]:hover {
+    filter: brightness(0.94);
+  }
+  main :is(button, a):active {
+    opacity: 0.85;
+  }
+}

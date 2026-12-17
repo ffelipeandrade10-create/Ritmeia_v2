@@ -327,16 +327,21 @@ function Login() {
   }
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
-      <div className="w-full max-w-sm border-y-4 border-y-accent shadow-sm bg-card py-7 px-5 sm:px-8">
+      <div className="w-full max-w-md border-t-4 border-accent bg-card py-7 px-4 sm:p-9 shadow-sm">
         <div className="mb-7">
           <RitmeiaBrand />
-          <h1 className="sr-only">Ritmeia</h1>
+          <h1
+            aria-label={criando ? "Ritmeia · Cadastrar oficina" : "Ritmeia · Entrar na oficina"}
+            className="mt-6 text-xl font-bold tracking-tight"
+          >
+            {criando ? "Cadastrar oficina" : "Entrar na oficina"}
+          </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
             {criando
               ? "Crie sua primeira oficina. Confirme o e-mail antes de entrar."
               : politica?.aberto
                 ? "Já tem uma oficina? Entre com seu e-mail."
-                : "Entre com sua conta. No primeiro acesso, abra o convite recebido por e-mail para criar a senha."}
+                : "No primeiro acesso, abra o convite recebido por e-mail para criar a senha."}
           </p>
         </div>
         <form onSubmit={enviar} className="flex flex-col gap-3">

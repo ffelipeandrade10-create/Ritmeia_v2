@@ -322,6 +322,22 @@ test("an authenticated user can create an OS and reopen it in a mobile viewport"
   await expect(page.getByText("Cliente de teste").first()).toBeVisible();
   await expect(page.locator("#comprovante-entrada")).toContainText("Lâmina e cinto");
   await expect(page.getByAltText("Foto de entrada 1")).toBeVisible();
+  for (const width of [320, 390, 768, 1024, 1365, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByRole("button", { name: "Iniciar diagnóstico" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    const pos = await page.evaluate(() =>
+      ["andamento", "itens", "documentos"].map((id) => {
+        const box = document.getElementById(id)!.getBoundingClientRect();
+        return { x: box.left, y: box.top };
+      }),
+    );
+    expect(pos[0]!.y).toBeLessThan(pos[2]!.y);
+    if (width >= 1280) expect(pos[1]!.x).toBeGreaterThan(pos[0]!.x);
+    else expect(pos[1]!.y).toBeGreaterThan(pos[0]!.y);
+  }
   for (const width of [390, 1365]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ media: "print" });
@@ -598,6 +614,7 @@ test("equipe e relato técnico em tela pequena", async ({ page }) => {
   await sessao.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await page.goto("/");
   await expect(page.getByText("Assistente local")).toHaveCount(0);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("link", { name: "Equipe", exact: true }).click();
   await page.getByLabel("Nome na equipe").fill("Teste");
   await page.getByText("Gerar convite").click();
