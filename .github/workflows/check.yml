@@ -60,7 +60,7 @@ jobs:
 
 
   container:
-    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas'
+    if: github.ref == 'refs/heads/feature/oficinia-v09-independente' || github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas' || github.ref == 'refs/heads/fase17-balcao'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -96,7 +96,7 @@ jobs:
 
 
   browser:
-    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas'
+    if: github.ref == 'refs/heads/audit/oficinia-fases-1-3' || github.ref == 'refs/heads/feature/oficinia-v10-layout-mobile' || github.ref == 'refs/heads/feature/ritmeia-v11-clientes' || github.ref == 'refs/heads/feature/ritmeia-v12-integracoes' || github.ref == 'refs/heads/feature/ritmeia-v13-melhorias' || github.ref == 'refs/heads/oficina-netlify' || github.ref == 'refs/heads/fase16-oficinas' || github.ref == 'refs/heads/fase17-balcao'
     runs-on: ubuntu-latest
     permissions:
       contents: read
