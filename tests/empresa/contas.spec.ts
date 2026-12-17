@@ -180,3 +180,21 @@ test("cadastro indisponível não simula sucesso e pode ser recarregado", async 
   await page.getByText("Falha de conexão. Tentar novamente").click();
   await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
 });
+
+test("link vencido orienta a recuperação e aviso de privacidade preserva o formulário", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.route("https://example.supabase.co/**", (r) =>
+    r.fulfill({ json: { aberto: false, captcha: null } }),
+  );
+  await page.goto("/login#error=access_denied&error_code=otp_expired");
+  await expect(page.getByText(/Link inválido ou vencido/)).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe("");
+  const email = page.locator('input[type="email"]');
+  await email.fill("teste@example.com");
+  await page.getByRole("button", { name: "Privacidade e dados" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Fechar" }).click();
+  await expect(email).toHaveValue("teste@example.com");
+});

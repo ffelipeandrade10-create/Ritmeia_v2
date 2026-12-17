@@ -1,3 +1,4 @@
+import { Privacidade } from "@/components/Privacidade";
 import { Verificacao } from "@/components/Verificacao";
 import { multi } from "@/lib/empresa";
 import { createFileRoute } from "@tanstack/react-router";
@@ -95,6 +96,12 @@ function Login() {
     }
     // O Supabase pode emitir INITIAL_SESSION antes de PASSWORD_RECOVERY.
     const retorno = new URLSearchParams(window.location.hash.slice(1));
+    if (retorno.has("error") || retorno.has("error_code")) {
+      setMsg(
+        "Link inválido ou vencido. Abra o e-mail mais recente ou use Esqueci a senha para pedir outro link.",
+      );
+      history.replaceState(history.state, "", location.pathname + location.search);
+    }
     const retornoDeSenha = retorno.get("type") === "recovery";
     const primeiroAcesso = retorno.get("type") === "invite" ? retorno.get("access_token") : null;
     let trocando = false;
@@ -263,7 +270,8 @@ function Login() {
                   type="password"
                   className="block w-full border rounded-xl px-3"
                   autoComplete="new-password"
-                  minLength={6}
+                  minLength={10}
+                  placeholder="Pelo menos 10 caracteres"
                   required
                   value={senha}
                   onChange={(e) => setSenha(e.target.value)}
@@ -479,6 +487,9 @@ function Login() {
             Esqueci a senha
           </button>
         )}
+        <div className="text-center">
+          <Privacidade />
+        </div>
         {googleAtivo ? (
           <button
             type="button"

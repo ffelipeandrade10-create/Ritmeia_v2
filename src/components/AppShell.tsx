@@ -1,3 +1,4 @@
+import { Privacidade } from "@/components/Privacidade";
 import { MinhaConta } from "./MinhaConta";
 import { type Conta, multi, iniciarEmpresa, pessoaDaSessao, sairDaEmpresa } from "@/lib/empresa";
 import { Conexao, Relatar } from "./Piloto";
@@ -457,6 +458,7 @@ export function AppShell({
                 {children}
                 <footer className="print:hidden mt-8 border-t pt-3">
                   <Relatar />
+                  <Privacidade />
                   <p className="text-xs text-muted-foreground">
                     Confira o caixa com o controle da oficina.
                   </p>

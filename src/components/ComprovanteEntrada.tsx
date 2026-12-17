@@ -154,6 +154,10 @@ export function ComprovanteEntrada({ ordem }: { ordem: Ordem }) {
           <p className="mt-4 text-sm">
             Comprovante de entrada. Não é nota fiscal nem confirmação de pagamento.
           </p>
+          <p className="text-xs mt-2">
+            A oficina usa seus dados para acompanhar o serviço e o pagamento. Para consultar,
+            corrigir ou solicitar exclusão, procure a oficina pelo contato do atendimento.
+          </p>
         </div>
       </article>
       {ordem.status !== "Entregue" && (

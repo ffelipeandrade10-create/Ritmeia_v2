@@ -56,4 +56,25 @@ END$$;
 RESET ROLE;
 SELECT ritmeia_privado.copiar();
 DO $$BEGIN IF NOT EXISTS(SELECT FROM ritmeia_privado.copias WHERE jsonb_array_length(dados->'tables'->'oficinas')=3) THEN RAISE EXCEPTION 'backup'; END IF;END $$;
+DO $check$
+DECLARE pacote jsonb; chave text; origem regclass; divergiu boolean;
+BEGIN
+ SELECT dados INTO STRICT pacote FROM ritmeia_privado.copias
+ WHERE dia=(now() AT TIME ZONE 'America/Sao_Paulo')::date
+ AND resumo=encode(sha256(convert_to(dados::text,'UTF8')),'hex');
+ IF (SELECT count(*) FROM jsonb_object_keys(pacote->'tables'))<>18 OR
+ (pacote->'seq') IS DISTINCT FROM (SELECT jsonb_build_object('last_value',last_value,'is_called',is_called) FROM public.oficinia_os_seq)
+ THEN RAISE EXCEPTION 'Pacote incompleto'; END IF;
+ FOR chave IN SELECT jsonb_object_keys(pacote->'tables') LOOP
+   origem:=format('%I.%I',CASE WHEN chave IN ('oficinas','exclusoes') THEN 'ritmeia_privado' ELSE 'public' END,chave)::regclass;
+   EXECUTE format('CREATE TEMP TABLE recuperada (LIKE %s)',origem);
+   EXECUTE format('INSERT INTO pg_temp.recuperada SELECT * FROM jsonb_populate_recordset(NULL::%s,$1)',origem) USING pacote->'tables'->chave;
+   EXECUTE format('SELECT EXISTS(
+      (SELECT to_jsonb(t) FROM %1$s t EXCEPT ALL SELECT to_jsonb(r) FROM pg_temp.recuperada r)
+      UNION ALL
+      (SELECT to_jsonb(r) FROM pg_temp.recuperada r EXCEPT ALL SELECT to_jsonb(t) FROM %1$s t))',origem) INTO divergiu;
+   IF divergiu THEN RAISE EXCEPTION 'Restauração divergente em %',chave; END IF;
+   DROP TABLE pg_temp.recuperada;
+ END LOOP;
+END $check$;
 ROLLBACK;
