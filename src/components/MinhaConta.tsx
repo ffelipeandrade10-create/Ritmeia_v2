@@ -43,7 +43,10 @@ export function MinhaConta({ conta }: { conta: Conta }) {
         ) : (
           <Settings size={18} className="shrink-0" />
         )}
-        <span className="truncate">{empresa?.nome ?? "Minha oficina"}</span>
+        <span className="truncate">
+          {empresa?.nome ?? "Minha oficina"}
+          {empresa?.gestor && " · Gestor"}
+        </span>
         {varias && <ChevronDown size={16} />}
       </button>
       <dialog
@@ -72,7 +75,8 @@ export function MinhaConta({ conta }: { conta: Conta }) {
                 disabled={ocupado || o.id === atual}
                 onClick={() => mudar(o.id)}
               >
-                {o.nome} {o.id === atual ? " · Atual" : " →"}
+                {o.nome}
+                {o.gestor && " · Gestor"} {o.id === atual ? " · Atual" : " →"}
               </button>
             ))}
           <Link to="/equipe" onClick={() => dialog.current?.close()} className="font-semibold py-2">

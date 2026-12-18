@@ -1,5 +1,5 @@
-// A escolha é por aba e por usuário. O banco sempre valida o titular.
-export type Empresa = { id: string; nome: string };
+// A escolha é por aba e por usuário. O banco sempre valida o vínculo.
+export type Empresa = { id: string; nome: string; gestor?: boolean };
 export type Conta = {
   oficinas: Empresa[];
   exclusao: boolean;
@@ -13,6 +13,10 @@ export type Conta = {
 export const multi =
   import.meta.env["VITE_SUPABASE_URL"] === "https://nensbgjklbbaqdomtlan.supabase.co" ||
   import.meta.env["VITE_TESTE_EMPRESAS"] === "1";
+let gestao = false;
+export function comoGestor() {
+  return gestao;
+}
 let nomeAtivo = "";
 export function nomeDaEmpresa() {
   return nomeAtivo;
@@ -26,6 +30,7 @@ export function pessoaDaSessao() {
   return titular;
 }
 export function sairDaEmpresa() {
+  gestao = false;
   titular = "";
   ativa = "";
   nomeAtivo = "";
@@ -41,7 +46,18 @@ export function iniciarEmpresa(id: string, conta: Conta) {
     /* primeira oficina */
   }
   titular = id;
-  ativa = conta.oficinas.find((o) => o.id === anterior)?.id ?? id;
+  const escolhida = conta.oficinas.find((o) => o.id === anterior);
+  if (
+    !escolhida &&
+    conta.oficinas.some((o) => o.gestor) &&
+    !sessionStorage.getItem("ritmeia-convite")
+  ) {
+    ativa = "";
+    gestao = false;
+    return "";
+  }
+  ativa = escolhida?.id ?? id;
+  gestao = !!escolhida?.gestor;
   nomeAtivo = conta.oficinas.find((o) => o.id === ativa)?.nome ?? "";
   return ativa;
 }

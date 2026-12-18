@@ -19,3 +19,13 @@ A cópia interna roda às 05h UTC e fica no mesmo banco. O limite por pacote é 
 ## Banco
 
 O banco novo já recebeu em uma única transação oficina-inicio.sql, as 16 migrações em ordem até 20261216025821 e oficina-fim.sql. Não execute a instalação inicial novamente. Para mudanças futuras, aplique somente migrações posteriores depois de conferir o backup. Não use o script de homologação aqui.
+
+## Balcão compartilhado
+
+Aplique `supabase/releases/gestor.sql` uma vez após multiempresa, em transação, com cópia conferida. Os convites antigos mantêm a permissão original. Para conceder acesso a quem já participa, remova o vínculo e crie outro.
+
+O proprietário abre Equipe, escolhe Gestor e informa o e-mail que a outra pessoa confirmou no Ritmeia. Envia o link em particular. Ele vale 30 minutos e só funciona uma vez com aquela conta. O Gestor aceita e entra na oficina compartilhada. Ao entrar por outra aba, confira o nome e a indicação de Gestor antes de cadastrar uma máquina. Não use a oficina pessoal para os serviços compartilhados.
+
+O Gestor acessa clientes, serviços, documentos, estoque, financeiro, entregas e exportações. A gestão de convites e a remoção de terceiros ficam com o titular. A revogação impede novas consultas à oficina e alterações no banco. Cópias já baixadas e informações já exibidas não são apagadas remotamente.
+
+Em Equipe, Atividade da oficina mostra as últimas 100 alterações a partir da ativação, com autor, operação e horário. A cópia interna passa a guardar 19 tabelas, incluindo atividade. Ao restaurar, reposicione também a sequência de identidade dessa tabela após importar os IDs. A cópia protegida individual continua parcial.

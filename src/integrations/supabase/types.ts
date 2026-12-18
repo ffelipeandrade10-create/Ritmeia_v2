@@ -473,6 +473,18 @@ export type Database = {
         Returns: undefined;
       };
       ritmeia_fechar: { Args: { p_dia: string; p_valores: Json }; Returns: undefined };
+      ritmeia_convidar_gestor: { Args: { p_nome: string; p_email: string }; Returns: string };
+      ritmeia_entrar_equipe: { Args: { p_codigo: string }; Returns: string | null };
+      ritmeia_atividade: {
+        Args: Record<never, never>;
+        Returns: {
+          quando: string;
+          nome: string;
+          recurso: string;
+          registro: string | null;
+          acao: string;
+        }[];
+      };
       ritmeia_convidar: { Args: { p_nome: string; p_funcao: string }; Returns: string };
       ritmeia_aceitar_convite: { Args: { p_codigo: string }; Returns: undefined };
       ritmeia_unir: { Args: { p_origem: string; p_destino: string }; Returns: undefined };

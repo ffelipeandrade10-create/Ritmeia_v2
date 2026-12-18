@@ -1,6 +1,15 @@
 import { Privacidade } from "@/components/Privacidade";
 import { MinhaConta } from "./MinhaConta";
-import { type Conta, multi, iniciarEmpresa, pessoaDaSessao, sairDaEmpresa } from "@/lib/empresa";
+import {
+  type Conta,
+  multi,
+  comoGestor,
+  oficinaDaRequisicao,
+  trocarEmpresa,
+  iniciarEmpresa,
+  pessoaDaSessao,
+  sairDaEmpresa,
+} from "@/lib/empresa";
 import { Conexao, Relatar } from "./Piloto";
 import { Link } from "@tanstack/react-router";
 import {
@@ -58,6 +67,14 @@ function useDadosDaOficina() {
     const n = ++sequencia.current;
     atualizar(true);
     try {
+      if (comoGestor()) {
+        const r = await supabase.rpc("ritmeia_conta");
+        if (r.error || !r.data) throw Error();
+        if (!r.data.oficinas.some((o) => o.id === oficinaDaRequisicao() && o.gestor)) {
+          window.location.replace("/");
+          return;
+        }
+      }
       await Promise.all([loadOrdens(), loadClientes()]);
       if (n === sequencia.current) {
         marcar(horaAgora());
@@ -91,6 +108,7 @@ function useDadosDaOficina() {
           if (r.error || !r.data) throw Error("Falha ao consultar as oficinas. Confira a conexão.");
           oficina = iniciarEmpresa(titular, r.data);
           definirConta(r.data);
+          if (!oficina) return;
         }
         selecionarUsuario(oficina);
         selecionarUsuarioClientes(oficina);
@@ -217,6 +235,25 @@ export function OficinaCompartilhada({ children }: { children: ReactNode }) {
                 className="min-h-12 ml-4"
                 onClick={() => void supabase.auth.signOut({ scope: "local" })}
               >
+                Sair da conta
+              </button>
+            </div>
+          ) : estado.conta && !estado.carregando && !oficinaDaRequisicao() ? (
+            <div className="space-y-3">
+              <h2 className="font-semibold">Onde você vai trabalhar?</h2>
+              {estado.conta.oficinas.map((o) => (
+                <button
+                  key={o.id}
+                  className="block w-full rounded-xl border bg-card p-4 text-left font-semibold"
+                  onClick={() => trocarEmpresa(o.id)}
+                >
+                  {o.nome}
+                  <span className="block text-sm font-normal">
+                    {o.gestor ? "Compartilhada · Gestor" : "Minha oficina"}
+                  </span>
+                </button>
+              ))}
+              <button onClick={() => void supabase.auth.signOut({ scope: "local" })}>
                 Sair da conta
               </button>
             </div>

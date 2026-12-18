@@ -198,3 +198,61 @@ test("link vencido orienta a recuperação e aviso de privacidade preserva o for
   await page.getByRole("button", { name: "Fechar" }).click();
   await expect(email).toHaveValue("teste@example.com");
 });
+
+test("Gestor aceita o convite no celular e entra no balcão sem administrar acessos", async ({
+  page,
+}) => {
+  const u = await autenticarTeste(page);
+  const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const codigo = "aaaaaaaa-cccc-4aaa-8aaa-aaaaaaaaaaaa";
+  let entrou = false;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      rota = req.url().split("?")[0].split("/").pop();
+    if (rota === "ritmeia_conta")
+      return r.fulfill({
+        json: {
+          oficinas: [
+            { id: u.id, nome: "Pessoal" },
+            ...(entrou ? [{ id, nome: "Oficina QA", gestor: true }] : []),
+          ],
+          exclusao: false,
+        },
+      });
+    if (rota === "ritmeia_entrar_equipe") {
+      entrou = req.postDataJSON().p_codigo === codigo;
+      return r.fulfill({ json: id });
+    }
+    if (rota === "ritmeia_atividade" && req.headers()["x-ritmeia-oficina"] === id)
+      return r.fulfill({
+        json: [
+          {
+            nome: "João",
+            quando: new Date().toISOString(),
+            acao: "Pagamento ou estorno",
+            recurso: "Ordem",
+            registro: "OS-0001",
+          },
+        ],
+      });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/equipe");
+  await page.getByLabel("Permissão").selectOption("gestor");
+  await expect(page.getByLabel("E-mail do Gestor")).toBeVisible();
+  await page.getByLabel("Código recebido").fill(codigo);
+  await page.getByText("Aceitar convite").click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Oficina QA · Gestor", { exact: true }).first()).toBeVisible();
+  await page.goto("/equipe");
+  await expect(page.getByText(/Você está como Gestor/)).toBeVisible();
+  await expect(page.getByText("Gerar convite")).toHaveCount(0);
+  await page.getByText("Atividade da oficina").click();
+  await expect(page.getByText(/Pagamento ou estorno/)).toBeVisible();
+  await page.evaluate(() => sessionStorage.clear());
+  await page.reload();
+  await expect(page.getByText("Onde você vai trabalhar?")).toBeVisible();
+  await page.getByText("Compartilhada · Gestor").click();
+  await expect(page).toHaveURL("/");
+});
