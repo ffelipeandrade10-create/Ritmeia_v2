@@ -323,3 +323,18 @@ test("dados repetidos nunca substituem a última leitura íntegra", async () => 
   await expect(store.loadOrdens()).rejects.toThrow("mudaram");
   expect(store.useOrdens()[0]!.id).toBe(row(1).id);
 });
+
+test("retomar a aba não desfaz uma edição confirmada e rejeita edição antiga", async () => {
+  store.selecionarUsuario("qa");
+  rows = [row(1)];
+  patchable = row(1);
+  await store.loadOrdens();
+  deferRange = true;
+  const pendente = store.loadOrdens();
+  gravacoes = 1;
+  await store.editarOrdem(row(1).id, { problema: "Revisado" }, 0);
+  responderLeitura([row(1)]);
+  await pendente;
+  expect(store.useOrdens()[0]!.problema).toBe("Revisado");
+  await expect(store.editarOrdem(row(1).id, { problema: "Sobrepor" }, 0)).rejects.toThrow("mudou");
+});

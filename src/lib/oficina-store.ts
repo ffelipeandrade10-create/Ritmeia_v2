@@ -220,7 +220,9 @@ export async function loadOrdens(): Promise<void> {
     const anteriores = new Map(state.map((o) => [o.id, o]));
     state = todas.map((linha) => {
       const anterior = anteriores.get(linha.id);
-      return anterior && anterior.revisao > linha.revisao ? anterior : fromRow(linha);
+      if (anterior && anterior.revisao > linha.revisao) return anterior;
+      const nova = fromRow(linha);
+      return anterior && JSON.stringify(anterior) === JSON.stringify(nova) ? anterior : nova;
     });
     emit();
     return;

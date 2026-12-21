@@ -534,7 +534,13 @@ export type Database = {
         Returns: Database["public"]["Tables"]["cobrancas"]["Row"];
       };
       ritmeia_receber: {
-        Args: { p_ordem: string; p_pagamento_id: string; p_valor: number; p_forma: string; p_revisao: number };
+        Args: {
+          p_ordem: string;
+          p_pagamento_id: string;
+          p_valor: number;
+          p_forma: string;
+          p_revisao: number;
+        };
         Returns: Database["public"]["Tables"]["ordens"]["Row"];
       };
       oficinia_registrar_pagamento: {
