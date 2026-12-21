@@ -5,6 +5,7 @@ let rows: Record<string, unknown>[] = [];
 let deferRange = false;
 let finishRange: ((response: { data: Record<string, unknown>[]; error: null }) => void) | null =
   null;
+let pagamentoConfirmado = false;
 let rpcShouldFail = false;
 let deferInsert = false;
 let finishInsert: ((response: { data: Record<string, unknown>; error: null }) => void) | null =
@@ -38,6 +39,7 @@ let patchable: Record<string, unknown> | null = null,
 const fakeSupabase = {
   from(table: string) {
     if (table !== "ordens") throw new Error("Unexpected table: " + table);
+    let depois = "";
     return {
       insert(_item: Record<string, unknown>) {
         return this;
@@ -71,7 +73,14 @@ const fakeSupabase = {
       order() {
         return this;
       },
+      or(filtro: string) {
+        depois = filtro.split("id.lt.")[1]!.replace(")", "");
+        return this;
+      },
       range(start: number, end: number) {
+        const base = depois ? rows.filter((r) => String(r["id"]) >= depois).length : 0;
+        start += base;
+        end += base;
         if (start === errorFromPage)
           return Promise.resolve({ data: null, error: { message: "Falha de rede" } });
         if (deferRange) {
@@ -87,6 +96,17 @@ const fakeSupabase = {
   async rpc(_name: string, args: { p_pagamento_id: string }) {
     rpcIds.push(args.p_pagamento_id);
     if (rpcShouldFail) return { data: null, error: { message: "Falha temporária" } };
+    if (pagamentoConfirmado)
+      return {
+        data: {
+          ...row(1),
+          revisao: 1,
+          pagamentos: [
+            { id: args.p_pagamento_id, valor: 40, forma: "Pix", data: "2026-12-20T12:00:00Z" },
+          ],
+        },
+        error: null,
+      };
     return { data: row(1), error: null };
   },
 };
@@ -99,6 +119,7 @@ mock.module("react", () => ({
 const store = await import("../src/lib/oficina-store");
 
 beforeEach(() => {
+  pagamentoConfirmado = false;
   patchable = null;
   gravacoes = 0;
   rows = [];
@@ -115,7 +136,7 @@ beforeEach(() => {
 
 test("loads every page, not only Supabase's first 1,000 rows", async () => {
   store.selecionarUsuario("user-a");
-  rows = Array.from({ length: 1201 }, (_, i) => row(i + 1));
+  rows = Array.from({ length: 1201 }, (_, i) => row(2000 - i));
   await store.loadOrdens();
   expect(store.useOrdens()).toHaveLength(1201);
 });
@@ -150,7 +171,7 @@ test("does not display a partial list when later pagination fails", async () => 
   store.selecionarUsuario("user-a");
   rows = [row(1)];
   await store.loadOrdens();
-  rows = Array.from({ length: 701 }, (_, i) => row(i + 1));
+  rows = Array.from({ length: 701 }, (_, i) => row(2000 - i));
   errorFromPage = 500;
   await expect(store.loadOrdens()).rejects.toThrow("Falha ao carregar");
   expect(store.useOrdens()).toHaveLength(1);
@@ -235,4 +256,70 @@ test("resposta perdida, repetição intencional, desfazer e garantia", async () 
   expect(store.total(atual())).toBe(80);
   await store.registrarGarantia(atual(), { ate: "2027-05-12", cobertura: "Filtro" });
   expect(atual().historico.at(-1)?.garantia?.cobertura).toBe("Filtro");
+});
+
+function responderLeitura(data: Record<string, unknown>[]) {
+  if (!finishRange) throw Error("Leitura não iniciada");
+  finishRange({ data, error: null });
+}
+test("Pix confirmado não regride quando a resposta anterior chega depois", async () => {
+  store.selecionarUsuario("user-a");
+  rows = [row(1)];
+  await store.loadOrdens();
+  deferRange = true;
+  const leitura = store.loadOrdens();
+  pagamentoConfirmado = true;
+  await store.registrarPagamento(row(1).id, 40, "Pix", 0);
+  responderLeitura([row(1)]);
+  await leitura;
+  const os = store.useOrdens()[0]!;
+  expect(store.pago(os)).toBe(40);
+  expect(store.saldo(os)).toBe(60);
+  expect(os.pagamentos).toHaveLength(1);
+  rows = [{ ...row(1), revisao: 1, pagamentos: os.pagamentos }];
+  await store.loadOrdens();
+  expect(store.saldo(store.useOrdens()[0]!)).toBe(60);
+  deferRange = true;
+  const outra = store.loadOrdens();
+  const antigas = rows;
+  rows = [{ ...row(1), revisao: 2 }];
+  pagamentoConfirmado = false;
+  await store.estornarPagamento(os.id, os.pagamentos[0]!.id, "Teste");
+  responderLeitura(antigas);
+  await outra;
+  expect(store.saldo(store.useOrdens()[0]!)).toBe(100);
+});
+for (const n of [499, 500, 501, 1201]) {
+  for (const operacao of ["inserir", "remover"]) {
+    test(operacao + " entre páginas de " + n + " ordens", async () => {
+      store.selecionarUsuario("qa");
+      rows = Array.from({ length: n }, (_, i) => row(n - i));
+      const pagina = rows.slice(0, 500);
+      deferRange = true;
+      const leitura = store.loadOrdens();
+      if (operacao === "inserir") rows.unshift({ ...row(n + 1), itens: [{ valor: 700 }] });
+      else rows.shift();
+      responderLeitura(pagina);
+      await leitura;
+      const verificar = (quantidade: number, soma: number) => {
+        const lista = store.useOrdens();
+        expect(lista.length).toBe(quantidade);
+        expect(new Set(lista.map((o) => o.id)).size).toBe(quantidade);
+        expect(lista.reduce((s, o) => s + store.total(o), 0)).toBe(soma);
+      };
+      const esperado = 100 * n + (operacao === "inserir" ? 700 : -100);
+      if (n < 500) verificar(n, n * 100);
+      else verificar(rows.length, esperado);
+      await store.loadOrdens();
+      verificar(rows.length, esperado);
+    });
+  }
+}
+test("dados repetidos nunca substituem a última leitura íntegra", async () => {
+  store.selecionarUsuario("qa");
+  rows = [row(1)];
+  await store.loadOrdens();
+  rows = [row(2), row(2)];
+  await expect(store.loadOrdens()).rejects.toThrow("mudaram");
+  expect(store.useOrdens()[0]!.id).toBe(row(1).id);
 });

@@ -256,3 +256,48 @@ test("Gestor aceita o convite no celular e entra no balcão sem administrar aces
   await page.getByText("Compartilhada · Gestor").click();
   await expect(page).toHaveURL("/");
 });
+
+for (const modo of ["leitura", "gravação"]) {
+  test("Gestor escolhe a oficina com " + modo + " bloqueada", async ({ page }) => {
+    const u = await autenticarTeste(page);
+    const id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    await page.addInitScript((m) => {
+      const original = Storage.prototype.getItem;
+      const salvar = Storage.prototype.setItem;
+      Storage.prototype.getItem = function (k) {
+        if (this === sessionStorage && m === "leitura")
+          throw new DOMException("Bloqueado", "SecurityError");
+        return original.call(this, k);
+      };
+      Storage.prototype.setItem = function (k, v) {
+        if (this === sessionStorage && m === "gravação")
+          throw new DOMException("Sem espaço", "QuotaExceededError");
+        salvar.call(this, k, v);
+      };
+    }, modo);
+    const leituras: string[] = [];
+    await page.route("https://example.supabase.co/**", (r) => {
+      const req = r.request(),
+        rota = req.url().split("?")[0].split("/").pop();
+      if (rota === "ritmeia_conta")
+        return r.fulfill({
+          json: {
+            oficinas: [
+              { id: u.id, nome: "Pessoal" },
+              { id, nome: "Oficina QA", gestor: true },
+            ],
+            exclusao: false,
+          },
+        });
+      if (rota === "ordens") leituras.push(req.headers()["x-ritmeia-oficina"] || "");
+      return r.fulfill({ json: [] });
+    });
+    await page.goto("/");
+    await expect(page.getByText("Onde você vai trabalhar?")).toBeVisible();
+    expect(leituras).toHaveLength(0);
+    await page.getByText("Compartilhada · Gestor").click();
+    await expect(page.getByText(/Sua escolha vale/)).toBeVisible();
+    expect(leituras.length).toBeGreaterThan(0);
+    expect(leituras.every((x) => x === id)).toBe(true);
+  });
+}

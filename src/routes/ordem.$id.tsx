@@ -1,3 +1,4 @@
+import { multi } from "@/lib/empresa";
 import { EmissaoManual } from "@/components/EmissaoManual";
 import { NfsePreparation } from "@/components/NfsePreparation";
 import { Recibo } from "@/components/Recibo";
@@ -75,7 +76,10 @@ function Ficha({ id }: { id: string }) {
   const cliente = useCliente(ordem?.clienteId ?? "");
   const [editando, setEditando] = useState(false);
   const [item, setItem] = useState({ descricao: "", tipo: "Peça", valor: "" });
-  const [pgto, setPgto] = useState({ valor: "", forma: "Pix" });
+  const [pgto, setPgto] = useState<{ valor: string; forma: string; revisao?: number }>({
+    valor: "",
+    forma: "Pix",
+  });
   const [salvandoPagamento, setSalvandoPagamento] = useState(false);
   const [erroPagamento, setErroPagamento] = useState("");
   const [salvandoOrdem, setSalvandoOrdem] = useState(false);
@@ -168,7 +172,8 @@ function Ficha({ id }: { id: string }) {
               )}
               <div className="grid grid-cols-2 gap-3 border-y my-4 py-3">
                 <a className="text-sm" href="#itens">
-                  Total da ordem<strong className="block text-lg">{moeda(total(ordem))}</strong>
+                  Total da ordem
+                  <strong className="block text-lg">{moeda(total(ordem))}</strong>
                 </a>
                 <a className="text-sm" href="#pagamentos">
                   A receber
@@ -607,6 +612,7 @@ function Ficha({ id }: { id: string }) {
                       )
                         return;
                       setErroPagamento("");
+
                       setSalvandoPagamento(true);
                       try {
                         await estornarPagamento(ordem.id, p.id, motivo);
@@ -640,7 +646,11 @@ function Ficha({ id }: { id: string }) {
                     type="button"
                     className="mt-2 text-accent font-bold text-sm"
                     onClick={() =>
-                      setPgto((p) => ({ ...p, valor: saldo(ordem).toFixed(2).replace(".", ",") }))
+                      setPgto((p) => ({
+                        ...p,
+                        revisao: ordem.revisao,
+                        valor: saldo(ordem).toFixed(2).replace(".", ","),
+                      }))
                     }
                   >
                     Preencher saldo de {moeda(saldo(ordem))}
@@ -654,7 +664,9 @@ function Ficha({ id }: { id: string }) {
                       inputMode="decimal"
                       placeholder="Valor R$"
                       value={pgto.valor}
-                      onChange={(e) => setPgto((p) => ({ ...p, valor: e.target.value }))}
+                      onChange={(e) =>
+                        setPgto((p) => ({ ...p, revisao: ordem.revisao, valor: e.target.value }))
+                      }
                     />
                   </label>
                   <label className="block font-semibold text-sm">
@@ -676,6 +688,13 @@ function Ficha({ id }: { id: string }) {
                   onClick={async () => {
                     const valor = lerReais(pgto.valor);
                     setErroPagamento("");
+                    if (pgto.valor && pgto.revisao !== ordem.revisao) {
+                      setErroPagamento(
+                        "A ordem mudou. Confira os pagamentos e digite o valor novamente.",
+                      );
+                      setPgto({ ...pgto, valor: "" });
+                      return;
+                    }
                     if (
                       !Number.isFinite(valor) ||
                       valor <= 0 ||
@@ -704,6 +723,7 @@ function Ficha({ id }: { id: string }) {
                         ordem.id,
                         valor,
                         pgto.forma as "Pix" | "Dinheiro" | "Cartão",
+                        multi ? ordem.revisao : undefined,
                       );
                       confirmar("Pagamento registrado.");
                       setPgto({ valor: "", forma: pgto.forma });
@@ -810,6 +830,7 @@ function EditarForm({
   onSalvar: (dados: Partial<import("@/lib/oficina-store").Ordem>, revisao: number) => Promise<void>;
 }) {
   const [revisaoAberta] = useState(ordem.revisao);
+  const mudou = ordem.revisao !== revisaoAberta;
   const [f, setF] = useState({
     cliente: ordem.cliente,
     telefone: ordem.telefone ?? "",
@@ -824,6 +845,12 @@ function EditarForm({
 
   return (
     <div className="space-y-2">
+      {mudou && (
+        <p role="alert" className="rounded-xl border p-3 font-semibold">
+          Esta ordem mudou durante a edição. Copie o que digitou e reabra a edição para conferir a
+          versão atual.
+        </p>
+      )}
       {ordem.clienteId ? (
         <p className="rounded-xl bg-secondary/60 p-3 text-xs text-muted-foreground">
           Nome e telefone vêm do cadastro do cliente. Edite esses dados na ficha do cliente para
@@ -880,15 +907,13 @@ function EditarForm({
         <input className={campo} type="date" value={f.prazo} onChange={set("prazo")} />
       </label>
       <button
+        disabled={mudou}
         onClick={() =>
           onSalvar(
             {
               ...(ordem.clienteId
                 ? {}
-                : {
-                    cliente: f.cliente.trim(),
-                    telefone: f.telefone.trim() || undefined,
-                  }),
+                : { cliente: f.cliente.trim(), telefone: f.telefone.trim() || undefined }),
               marca: f.marca.trim() || undefined,
               modelo: f.modelo.trim() || undefined,
               problema: f.problema.trim(),

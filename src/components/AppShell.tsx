@@ -6,6 +6,8 @@ import {
   comoGestor,
   oficinaDaRequisicao,
   trocarEmpresa,
+  escolherNestaAba,
+  escolhaTemporaria,
   iniciarEmpresa,
   pessoaDaSessao,
   sairDaEmpresa,
@@ -63,7 +65,10 @@ function useDadosDaOficina() {
   const [hora, marcar] = useState("");
   const [atualizando, atualizar] = useState(false);
   const sequencia = useRef(0);
+  const sincronizando = useRef(false);
   const sincronizar = useCallback(async () => {
+    if (sincronizando.current) return;
+    sincronizando.current = true;
     const n = ++sequencia.current;
     atualizar(true);
     try {
@@ -83,6 +88,7 @@ function useDadosDaOficina() {
     } catch {
       if (n === sequencia.current) setAvisoAtualizacao(true);
     } finally {
+      sincronizando.current = false;
       if (n === sequencia.current) atualizar(false);
     }
   }, []);
@@ -177,7 +183,6 @@ function useDadosDaOficina() {
     if (!pronto) return;
 
     let ultimaAtualizacao = 0;
-    const contador = sequencia;
 
     // Uma falha aqui só avisa: a tela continua aberta para não perder o que foi digitado.
     const atualizarAoRetomar = () => {
@@ -188,11 +193,13 @@ function useDadosDaOficina() {
 
       void sincronizar();
     };
+    const timer = window.setInterval(atualizarAoRetomar, 60000);
     window.addEventListener("online", sincronizar);
     window.addEventListener("focus", atualizarAoRetomar);
     document.addEventListener("visibilitychange", atualizarAoRetomar);
 
     return () => {
+      window.clearInterval(timer);
       window.removeEventListener("online", sincronizar);
       window.removeEventListener("focus", atualizarAoRetomar);
       document.removeEventListener("visibilitychange", atualizarAoRetomar);
@@ -245,7 +252,12 @@ export function OficinaCompartilhada({ children }: { children: ReactNode }) {
                 <button
                   key={o.id}
                   className="block w-full rounded-xl border bg-card p-4 text-left font-semibold"
-                  onClick={() => trocarEmpresa(o.id)}
+                  onClick={() =>
+                    trocarEmpresa(o.id, () => {
+                      escolherNestaAba(o.id);
+                      estado.setTentativa((n) => n + 1);
+                    })
+                  }
                 >
                   {o.nome}
                   <span className="block text-sm font-normal">
@@ -468,9 +480,17 @@ export function AppShell({
                 </button>
               )}
             </div>
+            {escolhaTemporaria() && (
+              <p role="status" className="mb-3 text-sm">
+                O navegador bloqueou o armazenamento. Sua escolha vale até recarregar a página.
+              </p>
+            )}
             {avisoAtualizacao ? (
               <div role="status" className="mb-5 rounded-2xl border bg-secondary p-4 text-sm">
-                <p>Sem conexão para atualizar. O que aparece na tela pode estar desatualizado.</p>
+                <p>
+                  O que aparece na tela pode estar desatualizado. Atualize e confira o saldo antes
+                  de cobrar ou repetir um pagamento.
+                </p>
                 <button
                   type="button"
                   className="mt-2 min-h-11 rounded-xl border border-input bg-card px-4 font-semibold"

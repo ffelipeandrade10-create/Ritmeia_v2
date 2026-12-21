@@ -1,3 +1,6 @@
+import { diaLocal, intervaloMes } from "@/lib/caixa";
+import { concluidas } from "@/lib/fechamento";
+import { somarReais } from "@/lib/dinheiro";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -16,13 +19,6 @@ type T = Database["public"]["Tables"];
 type Operacao = "entrada" | "saida" | "peca" | "fornecedor" | "despesa";
 const campo = "block w-full rounded-xl border bg-background px-3 py-2";
 const bloco = "space-y-3 rounded-2xl border bg-card p-4";
-function diaLocal(d: Date) {
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("-");
-}
 async function listar<R>(
   pagina: (inicio: number, fim: number) => PromiseLike<{ data: R[] | null; error: unknown }>,
 ) {
@@ -55,10 +51,12 @@ function Estoque() {
     setCarregando(true);
     setFalhaCarga(false);
     setErro("");
-    const [ano, m] = mes.split("-").map(Number);
-    if (!ano || !m) return;
-    const inicio = new Date(ano, m - 1, 1),
-      fim = new Date(ano, m, 1);
+    if (!/^\d{4}-(0[1-9]|1[012])$/.test(mes)) {
+      setFalhaCarga(true);
+      setCarregando(false);
+      return;
+    }
+    const { inicio, fim, primeiro, proximo } = intervaloMes(mes);
     Promise.all([
       listar((i, f) =>
         supabase.from("pecas_estoque").select("*").order("nome").order("id").range(i, f),
@@ -80,8 +78,8 @@ function Estoque() {
         supabase
           .from("despesas_oficina")
           .select("*")
-          .gte("dia", diaLocal(inicio))
-          .lt("dia", diaLocal(fim))
+          .gte("dia", primeiro)
+          .lt("dia", proximo)
           .order("dia", { ascending: false })
           .order("id")
           .range(i, f),
@@ -176,21 +174,14 @@ function Estoque() {
   }
   const porPeca = new Map(pecas.map((p) => [p.id, p.nome]));
   const porFornecedor = new Map(fornecedores.map((f) => [f.id, f.nome]));
-  const receita = ordens
-    .filter((o) => {
-      const d = o.concluidaEm || o.entregueEm;
-      return (
-        (o.status === "Pronta" || o.status === "Entregue") &&
-        d &&
-        diaLocal(new Date(d)).startsWith(mes)
-      );
-    })
-    .reduce((s, o) => s + total(o), 0);
-  const custo = movs
-    .filter((x) => (x.estorno_de ? x.tipo === "entrada" : x.tipo === "saida"))
-    .reduce((s, x) => s + (x.estorno_de ? -1 : 1) * x.quantidade * x.custo_unitario, 0);
-  const gastos = despesas.reduce((s, x) => s + x.valor, 0),
-    resultado = receita - custo - gastos;
+  const receita = somarReais(concluidas(ordens, mes).map(total));
+  const custo = somarReais(
+    movs
+      .filter((x) => (x.estorno_de ? x.tipo === "entrada" : x.tipo === "saida"))
+      .map((x) => (x.estorno_de ? -1 : 1) * x.quantidade * x.custo_unitario),
+  );
+  const gastos = somarReais(despesas.map((x) => x.valor)),
+    resultado = somarReais([receita, -custo, -gastos]);
   return (
     <div className="space-y-4 [overflow-wrap:anywhere]">
       {falhaCarga && (
@@ -394,7 +385,7 @@ function Estoque() {
         ) : (
           movs.map((x) => (
             <p key={x.id}>
-              {new Date(x.criado_em).toLocaleDateString("pt-BR")} ·{" "}
+              {diaLocal(x.criado_em).split("-").reverse().join("/")} ·{" "}
               {x.tipo === "saida" ? "Saída" : "Entrada"} · {porPeca.get(x.peca_id)} · {x.quantidade}{" "}
               un. × {moeda(x.custo_unitario)}{" "}
               {x.estorno_de ? (

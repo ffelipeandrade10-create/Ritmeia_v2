@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { unzipSync, strFromU8 } from "fflate";
 import { planilha } from "../src/lib/planilha";
-import { diaLocal, resumo, extrato } from "../src/lib/caixa";
+import { diaLocal, resumo, extrato, intervaloMes } from "../src/lib/caixa";
 import type { Ordem } from "../src/lib/oficina-store";
 
 test("estorno de madrugada cai no dia da oficina e preserva o recebimento original", () => {
@@ -62,4 +62,22 @@ test("busca combina palavras, número curto e telefone", () => {
   for (const termo of ["os 42", "OS-42", "roca joao", "silva stihl", "(35) 99999-1234"])
     expect(filtroDeBuscaOrdem(termo)(o)).toBe(true);
   expect(filtroDeBuscaOrdem("os 43")(o)).toBe(false);
+});
+
+test("virada de mês em São Paulo separa saída e estorno, sem alterar a data civil", () => {
+  const dez = intervaloMes("2026-12"),
+    jan = intervaloMes("2027-01");
+  expect(dez.fim.toISOString()).toBe("2027-01-01T03:00:00.000Z");
+  expect(dez.fim.getTime()).toBe(jan.inicio.getTime());
+  expect(dez.proximo).toBe("2027-01-01");
+  expect(diaLocal("2027-01-01T01:30:00Z")).toBe("2026-12-31");
+  const movs = [
+    { data: new Date("2027-01-01T02:59:59.999Z"), valor: 42 },
+    { data: new Date("2027-01-01T03:00:00Z"), valor: -42 },
+  ];
+  expect(
+    [dez, jan].map((m) =>
+      movs.filter((x) => x.data >= m.inicio && x.data < m.fim).map((x) => x.valor),
+    ),
+  ).toEqual([[42], [-42]]);
 });

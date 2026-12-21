@@ -1,3 +1,4 @@
+import { diaLocal } from "@/lib/caixa";
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -66,6 +67,9 @@ export function MinhaConta({ conta }: { conta: Conta }) {
           </button>
         </div>
         <div className="grid gap-3">
+          <p className="text-sm text-muted-foreground">
+            Versão do Ritmeia · {import.meta.env["VITE_RITMEIA_VERSAO"]}
+          </p>
           {!varias && <p className="text-sm text-muted-foreground">{empresa?.nome}</p>}
           {varias &&
             conta.oficinas.map((o) => (
@@ -98,6 +102,13 @@ export function MinhaConta({ conta }: { conta: Conta }) {
               </p>
               <p>Exclusões solicitadas · {conta.admin.exclusoes}</p>
               <p>Última cópia · {conta.admin.ultimaCopia ?? "Pendente"}</p>
+              {(!conta.admin.ultimaCopia ||
+                conta.admin.ultimaCopia < diaLocal(new Date(Date.now() - 3 * 3600000))) && (
+                <p role="alert" className="font-bold">
+                  Cópia diária atrasada. Salve uma cópia protegida fora do sistema e confira o
+                  arquivo.
+                </p>
+              )}
             </section>
           )}
           <details className="border-t">

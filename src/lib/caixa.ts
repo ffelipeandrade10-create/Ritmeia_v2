@@ -33,3 +33,25 @@ export function resumo(lancamentos: Pagamento[]) {
     movimentos: lancamentos.length,
   };
 }
+
+// Primeiro instante do dia civil em São Paulo, independente do fuso do navegador.
+// Busca também o primeiro horário disponível em dias sem meia-noite local.
+function inicioCivil(dia: string) {
+  const utc = Date.parse(dia + "T00:00:00Z");
+  let esquerda = utc - 12 * 3600000,
+    direita = utc + 12 * 3600000;
+  while (esquerda < direita) {
+    const meio = Math.floor((esquerda + direita) / 2);
+    if (diaLocal(new Date(meio)) < dia) esquerda = meio + 1;
+    else direita = meio;
+  }
+  return new Date(esquerda);
+}
+export function intervaloMes(mes: string) {
+  if (!/^\d{4}-(0[1-9]|1[012])$/.test(mes)) throw Error("Mês inválido.");
+  const primeiro = mes + "-01";
+  const seguinte = new Date(primeiro + "T00:00:00Z");
+  seguinte.setUTCMonth(seguinte.getUTCMonth() + 1);
+  const proximo = seguinte.toISOString().slice(0, 10);
+  return { inicio: inicioCivil(primeiro), fim: inicioCivil(proximo), primeiro, proximo };
+}

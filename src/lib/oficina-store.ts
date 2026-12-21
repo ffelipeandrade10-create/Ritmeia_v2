@@ -152,28 +152,80 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
+// Uma gravação confirmada invalida qualquer fotografia iniciada antes dela.
+let gravacao = 0;
+function confirmarLinha(linha: Ordem, incluir = false) {
+  gravacao++;
+  const existe = state.some((o) => o.id === linha.id);
+  if (!existe && incluir) state = [linha, ...state];
+  else state = state.map((o) => (o.id === linha.id && o.revisao <= linha.revisao ? linha : o));
+  emit();
+}
+
 export async function loadOrdens(): Promise<void> {
   if (typeof window === "undefined") return;
   const versao = ++carregamentoVersao;
   const usuarioDaConsulta = usuarioAtivo;
+  const mudou = () => versao !== carregamentoVersao || usuarioDaConsulta !== usuarioAtivo;
   const pagina = 500;
-  const todas: Row[] = [];
-  for (let inicio = 0; ; inicio += pagina) {
-    const { data, error } = await supabase
-      .from("ordens")
-      .select("*")
-      .order("criada_em", { ascending: false })
-      .order("id", { ascending: false })
-      .range(inicio, inicio + pagina - 1);
-    if (versao !== carregamentoVersao || usuarioDaConsulta !== usuarioAtivo) return;
-    if (error || !data)
-      throw new Error("Falha ao carregar ordens. Confira a internet e tente novamente.");
-    todas.push(...(data as Row[]));
-    if (data.length < pagina) break;
+  tentativas: for (let tentativa = 0; tentativa < 3; tentativa++) {
+    const marco = gravacao;
+    const todas: Row[] = [];
+    const ids = new Set<string>();
+    // O cursor usa a data completa do banco, inclusive microssegundos. Valide
+    // uma segunda vez só IDs e revisões quando há mais de uma página.
+    for (const conferir of [false, true]) {
+      if (conferir && todas.length < pagina) break;
+      let cursor: Pick<Row, "criada_em" | "id"> | undefined;
+      let quantidade = 0;
+      for (;;) {
+        let consulta = supabase
+          .from("ordens")
+          .select(conferir ? "id,criada_em,revisao" : "*", { count: "exact" })
+          .order("criada_em", { ascending: false })
+          .order("id", { ascending: false });
+        if (cursor) {
+          const data = cursor.criada_em;
+          consulta = consulta.or(
+            `criada_em.lt.${data},and(criada_em.eq.${data},id.lt.${cursor.id})`,
+          );
+        }
+        const resposta = await consulta.range(0, pagina - 1);
+        if (mudou()) return;
+        if (marco !== gravacao) continue tentativas;
+        if (resposta.error || !resposta.data)
+          throw Error("Falha ao carregar ordens. Confira a internet e tente novamente.");
+        const lote = resposta.data as unknown as Row[];
+        if (!cursor && resposta.count != null) {
+          if (conferir && resposta.count !== todas.length) continue tentativas;
+          if (lote.length < pagina && lote.length !== resposta.count) continue tentativas;
+        }
+        for (const linha of lote) {
+          if (conferir) {
+            const anterior = todas[quantidade];
+            if (!anterior || anterior.id !== linha.id || anterior.revisao !== linha.revisao)
+              continue tentativas;
+          } else {
+            if (ids.has(linha.id)) continue tentativas;
+            ids.add(linha.id);
+            todas.push(linha);
+          }
+          quantidade++;
+        }
+        if (lote.length < pagina) break;
+        cursor = lote[lote.length - 1];
+      }
+      if (quantidade !== todas.length) continue tentativas;
+    }
+    const anteriores = new Map(state.map((o) => [o.id, o]));
+    state = todas.map((linha) => {
+      const anterior = anteriores.get(linha.id);
+      return anterior && anterior.revisao > linha.revisao ? anterior : fromRow(linha);
+    });
+    emit();
+    return;
   }
-  if (versao !== carregamentoVersao || usuarioDaConsulta !== usuarioAtivo) return;
-  state = todas.map(fromRow);
-  emit();
+  throw Error("As ordens mudaram durante a consulta. Atualize antes de conferir o saldo.");
 }
 
 export function limparOrdens() {
@@ -232,8 +284,7 @@ async function update(id: string, fn: (o: Ordem) => Ordem): Promise<void> {
       throw Error("Sessão alterada. Abra a ordem novamente.");
     const alterada = fn(atual);
     if (alterada === atual) {
-      state = state.map((o) => (o.id === id ? atual : o));
-      emit();
+      confirmarLinha(atual);
       return;
     }
     // Only mutable nonfinancial fields; never overwrite payments during a concurrent edit.
@@ -267,8 +318,7 @@ async function update(id: string, fn: (o: Ordem) => Ordem): Promise<void> {
     if (usuarioDaOperacao !== usuarioAtivo || versaoDaOperacao !== sessaoVersao) {
       throw new Error("A sessão mudou durante a operação. Entre novamente e confira a ordem.");
     }
-    state = state.map((o) => (o.id === id ? fromRow(salva as Row) : o));
-    emit();
+    confirmarLinha(fromRow(salva as Row));
   } finally {
     alteracoesEmAndamento.delete(id);
   }
@@ -324,8 +374,7 @@ export async function criarOrdem(
     );
   }
   const confirmada = fromRow(salva as Row);
-  state = [confirmada, ...state.filter((o) => o.id !== confirmada.id)];
-  emit();
+  confirmarLinha(confirmada, true);
   return confirmada;
 }
 
@@ -523,6 +572,7 @@ export async function registrarPagamento(
   id: string,
   valor: number,
   forma: Pagamento["forma"],
+  revisao?: number,
 ): Promise<void> {
   if (
     !Number.isFinite(valor) ||
@@ -567,13 +617,18 @@ export async function registrarPagamento(
   const usuarioDaOperacao = usuarioAtivo;
   const versaoDaOperacao = sessaoVersao;
   try {
-    const { data, error } = await supabase.rpc("oficinia_registrar_pagamento", {
-      p_ordem: id,
-      p_pagamento_id: pagamentoId,
-      p_valor: valor,
-      p_forma: forma,
-    });
+    const args = { p_ordem: id, p_pagamento_id: pagamentoId, p_valor: valor, p_forma: forma };
+    const { data, error } =
+      revisao !== undefined
+        ? await supabase.rpc("ritmeia_receber", { ...args, p_revisao: revisao })
+        : await supabase.rpc("oficinia_registrar_pagamento", args);
     if (error || !data) {
+      if (error?.message?.includes("Ordem alterada antes")) {
+        if (versaoDaOperacao === sessaoVersao) await loadOrdens();
+        throw Error(
+          "A ordem mudou em outro aparelho. Confira os pagamentos e o saldo antes de continuar.",
+        );
+      }
       const pendente = error?.message?.includes("cobranças pendentes");
       throw new Error(
         pendente
@@ -587,8 +642,7 @@ export async function registrarPagamento(
       );
     }
     const confirmada = fromRow(data as Row);
-    state = state.map((o) => (o.id === id ? confirmada : o));
-    emit();
+    confirmarLinha(confirmada);
     requisicoesPagamento.delete(id);
     try {
       sessionStorage.removeItem(chave);
@@ -615,6 +669,7 @@ export async function excluirOrdem(id: string): Promise<void> {
     if (usuarioDaOperacao !== usuarioAtivo || versaoDaOperacao !== sessaoVersao) {
       throw new Error("A sessão mudou durante a exclusão. Entre novamente e confira a lista.");
     }
+    gravacao++;
     state = state.filter((o) => o.id !== id);
     emit();
   } finally {

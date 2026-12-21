@@ -35,6 +35,10 @@ export function CopiaProtegida() {
     >
       <summary className="font-semibold py-2 cursor-pointer">Cópia protegida</summary>
       <p className="text-sm">
+        Esta cópia inclui 12 tabelas, com clientes, ordens, pagamentos e estoque. Ficam de fora
+        contas de acesso, equipe, convites, documentos fiscais e o histórico de atividade da equipe.
+      </p>
+      <p className="text-sm mt-2">
         Pause os lançamentos. Salve os dados desta conta em local privado e confira o arquivo.
         Guarde a senha separada. Sem ela não há como abrir a cópia.
       </p>

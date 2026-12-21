@@ -5,6 +5,7 @@ CREATE FUNCTION ritmeia_privado.acesso_por_convite() RETURNS trigger LANGUAGE pl
 CREATE TRIGGER ritmeia_oficina BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION ritmeia_privado.acesso_por_convite();
 \ir ../releases/multiempresa.sql
 \ir ../releases/gestor.sql
+\ir ../releases/pagamento_revisao.sql
 SET LOCAL ROLE anon;
 DO $$ BEGIN IF public.ritmeia_cadastro()->>'aberto'<>'false' OR has_function_privilege(current_user,'public.ritmeia_conta()','execute') THEN RAISE EXCEPTION 'cadastro'; END IF; END $$;
 RESET ROLE;
@@ -20,7 +21,7 @@ INSERT INTO auth.users(id,email_confirmed_at,raw_user_meta_data) VALUES
 UPDATE auth.users SET email=CASE WHEN id::text LIKE '2222%' THEN 'gestor@example.org' ELSE 'outro@example.org' END;
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE a uuid:='11111111-1111-4111-8111-111111111111';b uuid:='22222222-2222-4222-8222-222222222222';
+DECLARE revisao_inicial bigint; pg uuid:=gen_random_uuid(); a uuid:='11111111-1111-4111-8111-111111111111';b uuid:='22222222-2222-4222-8222-222222222222';
  filial uuid; v uuid; os uuid; numero_os text; conv uuid; errado uuid; p uuid:=gen_random_uuid();
 BEGIN
  PERFORM set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',true);
@@ -38,7 +39,13 @@ BEGIN
  IF v<>filial OR numero_os<>'OS-0001' THEN RAISE EXCEPTION 'numero da filial'; END IF;
  INSERT INTO public.pecas_estoque(id,nome,minimo) VALUES(p,'Filtro',1);
  PERFORM public.ritmeia_movimentar_estoque(gen_random_uuid(),p,'entrada',2,30);
- PERFORM public.oficinia_registrar_pagamento(os,gen_random_uuid(),40,'Pix');
+ SELECT revisao INTO revisao_inicial FROM public.ordens WHERE id=os;
+ PERFORM public.ritmeia_receber(os,pg,40,'Pix',revisao_inicial);
+ PERFORM public.ritmeia_receber(os,pg,40,'Pix',revisao_inicial);
+ BEGIN
+   PERFORM public.ritmeia_receber(os,gen_random_uuid(),40,'Pix',revisao_inicial);
+   RAISE EXCEPTION 'Pagamento com revisão antiga';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Ordem alterada antes%' THEN RAISE; END IF; END;
  errado:=public.ritmeia_convidar_gestor('Outro','outro@example.org');
  conv:=public.ritmeia_convidar_gestor('João',' Gestor@example.org ');
  BEGIN PERFORM public.ritmeia_entrar_equipe(conv); RAISE EXCEPTION 'aceitou e-mail errado';
@@ -56,7 +63,7 @@ BEGIN
  INSERT INTO public.ordens(cliente,tipo_maquina,problema) VALUES ('Balcão','Motor','Não liga') RETURNING id INTO v;
  DELETE FROM public.ordens WHERE id=v;
  PERFORM public.ritmeia_movimentar_estoque(gen_random_uuid(),p,'entrada',1,30);
- PERFORM public.oficinia_registrar_pagamento(os,gen_random_uuid(),40,'Pix');
+ PERFORM public.ritmeia_receber(os,gen_random_uuid(),40,'Pix',(SELECT revisao FROM public.ordens WHERE id=os));
  UPDATE public.ordens SET status='Entregue' WHERE id=os;
  IF NOT EXISTS(SELECT FROM public.ordens WHERE id=os AND status='Entregue' AND jsonb_array_length(pagamentos)=2)
  OR NOT EXISTS(SELECT FROM public.ritmeia_atividade() WHERE nome='João' AND acao='Pagamento ou estorno') THEN RAISE EXCEPTION 'entrega ou atividade'; END IF;

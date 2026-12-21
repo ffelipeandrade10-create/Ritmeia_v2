@@ -707,11 +707,11 @@ test("mantém formulário ao falhar na retomada e reaproveita dados na navegaç�
   await nome.fill("Nome em edição");
   falha = true;
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText(/Sem conexão para atualizar/)).toBeVisible();
+  await expect(page.getByText(/pode estar desatualizado/)).toBeVisible();
   await expect(nome).toHaveValue("Nome em edição");
   falha = false;
   await page.getByText("Tentar novamente").click();
-  await expect(page.getByText(/Sem conexão para atualizar/)).toHaveCount(0);
+  await expect(page.getByText(/pode estar desatualizado/)).toHaveCount(0);
   await expect(nome).toHaveValue("Nome em edição");
 });
 
