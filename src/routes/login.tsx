@@ -33,6 +33,13 @@ function Login() {
   const [senha, setSenha] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ativar, ativacao] = useState(false);
+  const [espera, aguardar] = useState(0);
+  useEffect(() => {
+    if (!espera) return;
+    const timer = window.setTimeout(() => aguardar(espera - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [espera]);
   const [criando, criar] = useState(false),
     [nome, nomear] = useState(""),
     [oficina, nomeOficina] = useState("");
@@ -98,7 +105,7 @@ function Login() {
     const retorno = new URLSearchParams(window.location.hash.slice(1));
     if (retorno.has("error") || retorno.has("error_code")) {
       setMsg(
-        "Link inválido ou vencido. Abra o e-mail mais recente ou use Esqueci a senha para pedir outro link.",
+        "Link inválido ou vencido. Abra o e-mail mais recente. Para ativar a conta, toque em Não recebi a confirmação. Para trocar a senha, use Esqueci a senha.",
       );
       history.replaceState(history.state, "", location.pathname + location.search);
     }
@@ -138,6 +145,44 @@ function Login() {
     };
   }, [next]);
 
+  function abrirAtivacao() {
+    criar(false);
+    setSenha("");
+    confirmar("");
+    alternar(false);
+    setMsg(null);
+    ativacao(true);
+  }
+
+  async function reenviar(e: React.FormEvent) {
+    e.preventDefault();
+    if (bloquear || espera || !politica?.aberto || !token) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { captchaToken: token, emailRedirectTo: window.location.origin + "/login" },
+      });
+      if (error) throw error;
+      aguardar(60);
+      setMsg(
+        "Se a conta aguarda confirmação, você receberá outro e-mail. Abra somente o link mais recente.",
+      );
+    } catch (error) {
+      if (isAuthError(error) && error.status === 429) {
+        aguardar(60);
+        setMsg("Muitas tentativas. Aguarde um pouco antes de pedir outro e-mail.");
+      } else {
+        setMsg("Não foi possível pedir o reenvio. Confira a conexão e tente de novo.");
+      }
+    } finally {
+      reset();
+      setBusy(false);
+    }
+  }
+
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
     if (bloquear) return;
@@ -163,12 +208,8 @@ function Login() {
           },
         });
         if (error) throw error;
-        criar(false);
-        setSenha("");
-        confirmar("");
-        setMsg(
-          "Confira seu e-mail para ativar a conta. Se você já tem conta, entre ou recupere sua senha.",
-        );
+        abrirAtivacao();
+        aguardar(60);
         return;
       }
       const { error } = await supabase.auth.signInWithPassword({
@@ -182,6 +223,7 @@ function Login() {
           "E-mail ou senha incorretos. Se for seu primeiro acesso, abra o link do e-mail mais recente.",
         );
       } else if (isAuthError(error) && error.code === "email_not_confirmed") {
+        if (politica?.aberto) abrirAtivacao();
         setMsg("Confirme seu e-mail pelo link recebido antes de entrar.");
       } else if (isAuthError(error) && error.status === 429) {
         setMsg("Muitas tentativas. Aguarde um pouco antes de tentar de novo.");
@@ -335,6 +377,78 @@ function Login() {
       </main>
     );
   }
+  if (ativar && politica?.aberto)
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-background p-4">
+        <section className="min-w-0 w-full max-w-md border-t-4 border-accent bg-card py-7 px-4 sm:p-9 shadow-sm">
+          <RitmeiaBrand />
+          <h1 className="mt-6 text-xl font-bold">Confira seu e-mail para ativar a conta</h1>
+          <p className="my-3 text-sm leading-relaxed">
+            Procure por <strong>Ritmeia</strong> na caixa de entrada e no spam. Abra a mensagem mais
+            recente e toque em <strong>Ativar minha conta</strong>.
+          </p>
+          <form className="flex flex-col gap-3" onSubmit={reenviar}>
+            <label htmlFor="destino" className="text-sm font-semibold">
+              E-mail do cadastro
+            </label>
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              id="destino"
+              disabled={busy}
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setMsg(null);
+              }}
+              className="min-w-0 h-12 rounded-xl border px-3 text-base bg-background"
+            />
+            <p className="text-sm text-muted-foreground">
+              Não chegou? Confira o endereço acima. Se digitou errado ao criar a conta, refaça o
+              cadastro com o e-mail correto.
+            </p>
+            {verificacao}
+            {msg && (
+              <p role="status" className="text-sm font-semibold">
+                {msg}
+              </p>
+            )}
+            <button
+              disabled={bloquear || espera > 0}
+              className="min-h-12 rounded-xl border font-bold disabled:opacity-60"
+            >
+              {busy ? "Aguarde…" : espera ? "Reenviar em " + espera + " s" : "Reenviar confirmação"}
+            </button>
+          </form>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              ativacao(false);
+              setMsg(null);
+              reset();
+            }}
+            className="mt-3 w-full min-h-12 rounded-xl bg-accent text-accent-foreground font-bold"
+          >
+            Voltar para entrar
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              ativacao(false);
+              criar(true);
+              setMsg(null);
+              reset();
+            }}
+            className="mt-2 min-h-12 w-full font-semibold"
+          >
+            Refazer cadastro
+          </button>
+        </section>
+      </main>
+    );
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
       <div className="w-full max-w-md border-t-4 border-accent bg-card py-7 px-4 sm:p-9 shadow-sm">
@@ -474,7 +588,7 @@ function Login() {
         )}
         {!criando && (
           <button
-            className="mt-2 w-full font-semibold text-accent"
+            className="mt-2 min-h-11 w-full font-semibold text-accent"
             type="button"
             disabled={busy}
             onClick={() => {
@@ -485,6 +599,19 @@ function Login() {
             }}
           >
             Esqueci a senha
+          </button>
+        )}
+        {!criando && politica?.aberto && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              abrirAtivacao();
+              reset();
+            }}
+            className="w-full min-h-11 font-semibold"
+          >
+            Não recebi a confirmação
           </button>
         )}
         <div className="text-center">

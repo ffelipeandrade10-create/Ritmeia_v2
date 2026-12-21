@@ -301,3 +301,60 @@ for (const modo of ["leitura", "gravação"]) {
     expect(leituras.every((x) => x === id)).toBe(true);
   });
 }
+
+test("ativação pendente permite reenviar sem senha e exige nova verificação", async ({ page }) => {
+  let pedidos = 0;
+  await page.route("https://challenges.cloudflare.com/**", (r) =>
+    r.fulfill({
+      contentType: "text/javascript",
+      body: `window.turnstile={render:(el,opts)=>{el.innerHTML="<button type='button'>Validar simulação</button>";el.firstChild.onclick=()=>opts.callback("token-qa");return "mock"},remove:()=>{}}`,
+    }),
+  );
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request();
+    if (req.url().includes("/token?"))
+      return r.fulfill({
+        status: 400,
+        json: {
+          code: "email_not_confirmed",
+          error_code: "email_not_confirmed",
+          msg: "Email not confirmed",
+        },
+      });
+    if (req.url().includes("/resend")) {
+      pedidos++;
+      expect(req.postDataJSON()).toEqual({
+        email: "teste@example.com",
+        type: "signup",
+        gotrue_meta_security: { captcha_token: "token-qa" },
+      });
+      expect(new URL(req.url()).searchParams.get("redirect_to")).toBe(
+        new URL("/login", page.url()).href,
+      );
+      if (pedidos === 1) return r.fulfill({ status: 400, json: { msg: "erro" } });
+      return r.fulfill({ json: {} });
+    }
+    return r.fulfill({ json: { aberto: true, captcha: "qa" } });
+  });
+  await page.goto("/login");
+  await page.getByText("Não recebi a confirmação").click();
+  await page.getByText("Voltar para entrar").click();
+  await page.getByLabel("E-mail", { exact: true }).fill("teste@example.com");
+  await page.getByLabel("Senha", { exact: true }).fill("senha-teste");
+  const validar = page.getByText("Validar simulação");
+  await validar.click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByLabel("E-mail do cadastro")).toHaveValue("teste@example.com");
+  const enviar = page.getByText("Reenviar confirmação", { exact: true });
+  await expect(enviar).toBeDisabled();
+  await validar.click();
+  await enviar.click();
+  await expect(page.getByText(/Não foi possível pedir/)).toBeVisible({ timeout: 15000 });
+  await validar.click();
+  await enviar.click();
+  await expect(page.getByText(/Se a conta aguarda/)).toBeVisible();
+  await expect(page.getByText(/Reenviar em/)).toBeDisabled();
+  await page.getByText("Voltar para entrar").click();
+  await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("");
+  expect(pedidos).toBe(2);
+});
