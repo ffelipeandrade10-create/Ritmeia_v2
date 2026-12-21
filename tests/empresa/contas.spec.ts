@@ -324,6 +324,8 @@ test("ativação pendente permite reenviar sem senha e exige nova verificação"
     if (req.url().includes("/resend")) {
       pedidos++;
       expect(req.postDataJSON()).toEqual({
+        code_challenge: null,
+        code_challenge_method: null,
         email: "teste@example.com",
         type: "signup",
         gotrue_meta_security: { captcha_token: "token-qa" },
