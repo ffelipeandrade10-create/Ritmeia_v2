@@ -1,3 +1,4 @@
+import { Administracao } from "./Administracao";
 import { diaLocal } from "@/lib/caixa";
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -7,6 +8,7 @@ import { usuarioDaOficina } from "@/lib/oficina-store";
 import { Building2, ChevronDown, Settings, X } from "lucide-react";
 export function MinhaConta({ conta }: { conta: Conta }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [sessao, renovar] = useState(0);
   const [nome, editar] = useState(""),
     [erro, avisar] = useState(""),
     [ocupado, bloquear] = useState(false);
@@ -52,6 +54,7 @@ export function MinhaConta({ conta }: { conta: Conta }) {
       </button>
       <dialog
         ref={dialog}
+        onClose={() => renovar((n) => n + 1)}
         aria-label="Minha conta"
         className="m-auto rounded-2xl bg-card text-foreground w-[min(92vw,30rem)] max-h-[88dvh] p-5 backdrop:bg-black/50"
       >
@@ -98,7 +101,7 @@ export function MinhaConta({ conta }: { conta: Conta }) {
             <section className="rounded-xl p-4 bg-secondary">
               <h3 className="font-bold">Administração do Ritmeia</h3>
               <p>
-                {conta.admin.contas} contas · {conta.admin.oficinas} oficinas
+                {conta.admin.contas} titulares · {conta.admin.oficinas} oficinas
               </p>
               <p>Exclusões solicitadas · {conta.admin.exclusoes}</p>
               <p>Última cópia · {conta.admin.ultimaCopia ?? "Pendente"}</p>
@@ -109,6 +112,7 @@ export function MinhaConta({ conta }: { conta: Conta }) {
                   arquivo.
                 </p>
               )}
+              <Administracao key={sessao} />
             </section>
           )}
           <details className="border-t">
@@ -157,41 +161,43 @@ export function MinhaConta({ conta }: { conta: Conta }) {
                 </button>
               </form>
             </details>
-            <details>
-              <summary className="text-destructive cursor-pointer py-3">
-                Solicitar exclusão da conta
-              </summary>
-              <p className="text-sm">
-                O acesso a todas as suas oficinas será suspenso e os vínculos de equipe serão
-                removidos agora. A exclusão definitiva passa por revisão. Antes, baixe e confira uma
-                cópia de cada oficina.
-              </p>
-              <form
-                className="grid gap-2 mt-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const frase = String(new FormData(e.currentTarget).get("frase"));
-                  if (frase !== "EXCLUIR MINHA CONTA")
-                    return avisar("Confira a frase de confirmação.");
-                  if (!confirm("Desativar a conta e remover os vínculos de todas as oficinas?"))
-                    return;
-                  void executar(async () => {
-                    const r = await supabase.rpc("ritmeia_encerrar", { p_confirmacao: frase });
-                    if (r.error) throw Error();
-                    await supabase.auth.signOut({ scope: "local" });
-                    window.location.replace("/login");
-                  });
-                }}
-              >
-                <label>
-                  Digite EXCLUIR MINHA CONTA
-                  <input name="frase" className={campo} required autoComplete="off" />
-                </label>
-                <button className="font-bold text-destructive min-h-12" disabled={ocupado}>
-                  Desativar e solicitar exclusão
-                </button>
-              </form>
-            </details>
+            {!conta.admin && (
+              <details>
+                <summary className="text-destructive cursor-pointer py-3">
+                  Solicitar exclusão da conta
+                </summary>
+                <p className="text-sm">
+                  O acesso a todas as suas oficinas será suspenso e os vínculos de equipe serão
+                  removidos agora. A exclusão definitiva passa por revisão. Antes, baixe e confira
+                  uma cópia de cada oficina.
+                </p>
+                <form
+                  className="grid gap-2 mt-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const frase = String(new FormData(e.currentTarget).get("frase"));
+                    if (frase !== "EXCLUIR MINHA CONTA")
+                      return avisar("Confira a frase de confirmação.");
+                    if (!confirm("Desativar a conta e remover os vínculos de todas as oficinas?"))
+                      return;
+                    void executar(async () => {
+                      const r = await supabase.rpc("ritmeia_encerrar", { p_confirmacao: frase });
+                      if (r.error) throw Error();
+                      await supabase.auth.signOut({ scope: "local" });
+                      window.location.replace("/login");
+                    });
+                  }}
+                >
+                  <label>
+                    Digite EXCLUIR MINHA CONTA
+                    <input name="frase" className={campo} required autoComplete="off" />
+                  </label>
+                  <button className="font-bold text-destructive min-h-12" disabled={ocupado}>
+                    Desativar e solicitar exclusão
+                  </button>
+                </form>
+              </details>
+            )}
           </details>
           {erro && <p role="alert">{erro}</p>}
           <button className={campo} onClick={() => void supabase.auth.signOut({ scope: "local" })}>

@@ -133,6 +133,7 @@ test("a filial escolhida persiste na aba e não mistura clientes", async ({ page
   await expect(page.getByText("Primeiro cliente QA")).toBeVisible();
   await expect(page.getByRole("button", { name: /Trocar de oficina/ })).toHaveCount(0);
   await page.getByRole("button", { name: "Configurações da conta" }).click();
+  await expect(page.getByText("Gerenciar contas")).toHaveCount(0);
   await expect(page.getByText("Criar outra oficina")).toBeHidden();
   await expect(page.getByText("Equipe e convites →")).toBeVisible();
   await page.getByText("Opções avançadas").click();
@@ -359,4 +360,62 @@ test("ativação pendente permite reenviar sem senha e exige nova verificação"
   await page.getByText("Voltar para entrar").click();
   await expect(page.getByLabel("Senha", { exact: true })).toHaveValue("");
   expect(pedidos).toBe(2);
+});
+test("administrador confere pendências e confirma suspensão reversível", async ({ page }) => {
+  const u = await autenticarTeste(page);
+  const alvo = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  let versao = 0;
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      rota = new URL(req.url()).pathname.split("/").pop();
+    if (rota === "ritmeia_conta")
+      return r.fulfill({
+        json: {
+          oficinas: [{ id: u.id, nome: "Oficina QA" }],
+          exclusao: false,
+          admin: { contas: 1, oficinas: 1, exclusoes: 0, ultimaCopia: "2026-12-21" },
+        },
+      });
+    if (rota === "ritmeia_painel") {
+      const { p_acao, p_id, p_versao } = req.postDataJSON();
+      if (p_acao !== "listar") {
+        expect(p_id).toBe(alvo);
+        expect(p_versao).toBe(versao);
+        expect(p_acao).toBe(versao === 0 ? "suspender" : "reativar");
+        versao++;
+      }
+      return r.fulfill({
+        json: {
+          aberto: true,
+          versao,
+          falhas: 0,
+          historico: [],
+          usuarios: [
+            {
+              id: alvo,
+              email: "teste@example.org",
+              confirmada: false,
+              oficinas: [],
+              suspensa: versao === 1,
+            },
+          ],
+        },
+      });
+    }
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Configurações da conta" }).click();
+  await page.getByText("Gerenciar contas").click();
+  await page.getByText("Aguardando confirmação").click();
+  await expect(page.getByText("Reenviar confirmação")).toBeVisible();
+  page.once("dialog", (d) => void d.dismiss());
+  await page.getByText("Suspender acesso").click();
+  expect(versao).toBe(0);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByText("Suspender acesso").click();
+  page.once("dialog", (d) => void d.accept());
+  await page.getByText("Reativar acesso").click();
+  await expect(page.getByText("Aguardando confirmação")).toBeVisible();
+  expect(versao).toBe(2);
 });

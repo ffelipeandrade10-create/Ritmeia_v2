@@ -465,6 +465,10 @@ export type Database = {
         Args: Record<never, never>;
         Returns: { aberto: boolean; captcha: string | null };
       };
+      ritmeia_painel: {
+        Args: { p_id: string | null; p_acao: string; p_versao: number | null };
+        Returns: import("@/components/Administracao").Painel;
+      };
       ritmeia_conta: { Args: Record<never, never>; Returns: import("@/lib/empresa").Conta };
       ritmeia_nova_oficina: { Args: { p_nome: string }; Returns: string };
       ritmeia_encerrar: { Args: { p_confirmacao: string }; Returns: undefined };

@@ -1,11 +1,12 @@
 -- Somente no banco efêmero, após as migrações anteriores.
 BEGIN;
-CREATE TABLE auth.users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text, invited_at timestamptz, email_confirmed_at timestamptz,raw_user_meta_data jsonb);
+CREATE TABLE auth.users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text, created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz, deleted_at timestamptz, invited_at timestamptz, email_confirmed_at timestamptz,raw_user_meta_data jsonb);
 CREATE FUNCTION ritmeia_privado.acesso_por_convite() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;
 CREATE TRIGGER ritmeia_oficina BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION ritmeia_privado.acesso_por_convite();
 \ir ../releases/multiempresa.sql
 \ir ../releases/gestor.sql
 \ir ../releases/pagamento_revisao.sql
+\ir ../releases/administracao.sql
 SET LOCAL ROLE anon;
 DO $$ BEGIN IF public.ritmeia_cadastro()->>'aberto'<>'false' OR has_function_privilege(current_user,'public.ritmeia_conta()','execute') THEN RAISE EXCEPTION 'cadastro'; END IF; END $$;
 RESET ROLE;
@@ -28,6 +29,23 @@ BEGIN
  IF ritmeia_privado.atual() IS NOT NULL THEN RAISE EXCEPTION 'sem confirmação'; END IF;
  PERFORM set_config('request.jwt.claim.sub',a::text,true);
  IF public.ritmeia_conta()->'admin'->>'contas'<>'2' THEN RAISE EXCEPTION 'painel'; END IF;
+ IF has_function_privilege('anon','public.ritmeia_painel(text,uuid,bigint)','execute') OR jsonb_array_length(public.ritmeia_painel('listar',null,null)->'usuarios')<>3 THEN RAISE EXCEPTION 'cadastros'; END IF;
+ BEGIN PERFORM public.ritmeia_painel('suspender',a,0); RAISE EXCEPTION 'auto suspensão'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',b::text,true);
+ BEGIN PERFORM public.ritmeia_painel('listar',null,null); RAISE EXCEPTION 'lista exposta'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.ritmeia_painel('fechar',null,0); RAISE EXCEPTION 'controle exposto'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
+ PERFORM public.ritmeia_painel('suspender',b,0);
+ PERFORM set_config('request.jwt.claim.sub',b::text,true);
+ IF ritmeia_privado.atual() IS NOT NULL OR public.ritmeia_conta()->>'semAcesso'<>'true' THEN RAISE EXCEPTION 'suspensão'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',a::text,true);
+ PERFORM public.ritmeia_painel('revisar',b,1);
+ PERFORM public.ritmeia_painel('cancelar',b,2);
+ PERFORM public.ritmeia_painel('reativar',b,3);
+ PERFORM public.ritmeia_painel('teste',b,4);
+ PERFORM public.ritmeia_painel('fechar',null,5);
+ IF public.ritmeia_cadastro()->>'aberto'<>'false' THEN RAISE EXCEPTION 'fechar'; END IF;
+ IF jsonb_array_length(public.ritmeia_painel('abrir',null,6)->'historico')<>7 THEN RAISE EXCEPTION 'auditoria'; END IF;
  INSERT INTO public.clientes(nome) VALUES ('Teste A');
  INSERT INTO public.ordens(cliente,tipo_maquina,problema) VALUES('A','Gerador','Relato') RETURNING numero INTO numero_os;
  IF numero_os<>'OS-0001' THEN RAISE EXCEPTION 'numero inicial'; END IF;

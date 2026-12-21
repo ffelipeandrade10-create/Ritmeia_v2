@@ -3,6 +3,7 @@ export type Empresa = { id: string; nome: string; gestor?: boolean };
 export type Conta = {
   oficinas: Empresa[];
   exclusao: boolean;
+  semAcesso?: boolean;
   admin?: null | {
     oficinas: number;
     contas: number;
@@ -45,6 +46,10 @@ export function sairDaEmpresa() {
 }
 export function iniciarEmpresa(id: string, conta: Conta) {
   if (conta.exclusao) throw Error("Conta desativada. A solicitação de exclusão está em análise.");
+  if (conta.semAcesso)
+    throw Error(
+      "Acesso indisponível. Confira a confirmação do e-mail ou fale com a administração do Ritmeia.",
+    );
   if (!conta.oficinas?.some((o) => o.id === id))
     throw Error("Confirme o e-mail e entre novamente para acessar sua oficina.");
   if (titular && titular !== id) sairDaEmpresa();
