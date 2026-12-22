@@ -25,6 +25,8 @@ export type Database = {
           user_id?: string;
           nome: string;
           localidade: string;
+          contato?: string;
+          endereco?: string;
           cnpj?: string;
           logo?: string;
           revisao?: number;
