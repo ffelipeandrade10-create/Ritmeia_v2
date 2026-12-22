@@ -1,3 +1,4 @@
+import { ValidarRecibo } from "@/components/ValidarRecibo";
 import { Privacidade } from "@/components/Privacidade";
 import { Verificacao } from "@/components/Verificacao";
 import { multi } from "@/lib/empresa";
@@ -25,6 +26,11 @@ export const Route = createFileRoute("/login")({
 });
 
 function Login() {
+  const chave = window.location.hash;
+  if (chave.startsWith("#recibo=")) return <ValidarRecibo chave={chave.slice(8)} />;
+  return <Entrada />;
+}
+function Entrada() {
   const { next } = Route.useSearch();
   const [recuperacao, recuperar] = useState<"pedir" | "trocar" | null>(null);
   const [confirmacao, confirmar] = useState("");

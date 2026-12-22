@@ -1,3 +1,5 @@
+import { HistoricoRecibos } from "@/components/HistoricoRecibos";
+import { multi } from "@/lib/empresa";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Search, Plus, ClipboardList, ChevronRight } from "lucide-react";
@@ -61,6 +63,7 @@ function Ordens() {
           <Plus className="h-4 w-4" /> Nova entrada
         </Link>
       </div>
+      {multi && <HistoricoRecibos />}
       <div className="relative mb-3">
         <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
         <input

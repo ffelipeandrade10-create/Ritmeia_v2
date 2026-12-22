@@ -1,3 +1,5 @@
+import type { Registro } from "@/lib/pdf-recibo";
+import qrcode from "qrcode-generator";
 import { nomeDaEmpresa, multi } from "@/lib/empresa";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -8,7 +10,14 @@ import { fotoDeEntrada } from "@/lib/entrada";
 import { supabase } from "@/integrations/supabase/client";
 import { textoGarantia, formatarCnpj, quitada } from "@/lib/recibo";
 
-const inicial = { nome: "", cnpj: "", local: "São Lourenço – MG", logo: "" };
+const inicial = {
+  nome: "",
+  cnpj: "",
+  local: "São Lourenço – MG",
+  endereco: "",
+  contato: "",
+  logo: "",
+};
 type Perfil = typeof inicial;
 function ler(chave: string) {
   try {
@@ -21,7 +30,7 @@ function ler(chave: string) {
       typeof p.logo === "string" &&
       (!p.logo || p.logo.startsWith("data:image/jpeg;base64,"))
     )
-      return p;
+      return { ...p, endereco: p.endereco || "", contato: p.contato || "" };
   } catch {
     /* navegador sem armazenamento */
   }
@@ -58,7 +67,14 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
         const r = data?.[0];
         if (error || !Array.isArray(data) || (r && r.user_id !== id)) throw Error();
         if (r) {
-          const p = { nome: r.nome, local: r.localidade, cnpj: r.cnpj, logo: r.logo };
+          const p = {
+            nome: r.nome,
+            local: r.localidade,
+            cnpj: r.cnpj,
+            logo: r.logo,
+            endereco: r.endereco || "",
+            contato: r.contato || "",
+          };
           salvar(p);
           editar(p);
           configurar(false);
@@ -73,9 +89,58 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
       ativo = false;
     };
   }, [conta, tentativa]);
+  const [registro, registrar] = useState<
+    (Registro & { id: string; rev: number; perfil: number; imagem: string; url: string }) | null
+  >(null);
+  const [erroRegistro, problema] = useState(false),
+    [novaConsulta, consultar] = useState(0);
+  const via =
+    registro &&
+    registro.id === o.id &&
+    registro.rev === o.revisao &&
+    registro.perfil === versao &&
+    pronto
+      ? registro
+      : null;
+  useEffect(() => {
+    if (!multi || !pronto || !versao || !conta) return;
+    let ativo = true;
+    const v = versao;
+    async function gerar() {
+      problema(false);
+      registrar(null);
+      try {
+        const { data, error } = await supabase.rpc("ritmeia_recibo", {
+          p_ordem: o.id,
+          p_revisao: o.revisao,
+          p_perfil: v,
+        });
+        if (error || !data?.chave || data.valor !== total(o)) throw Error();
+        const url = location.origin + "/login#recibo=" + data.chave;
+        const qr = qrcode(0, "M");
+        qr.addData(url);
+        qr.make();
+        if (ativo && usuarioDaOficina() === conta)
+          registrar({
+            ...data,
+            url,
+            imagem: qr.createDataURL(4, 16),
+            id: o.id,
+            rev: o.revisao,
+            perfil: v,
+          });
+      } catch {
+        if (ativo) problema(true);
+      }
+    }
+    void gerar();
+    return () => {
+      ativo = false;
+    };
+  }, [pronto, versao, conta, o, novaConsulta]);
   const anterior = useRef(pronto);
   const [mensagem, informar] = useState("");
-  async function entregar(acao: "imprimir" | "copiar" | "whatsapp") {
+  async function entregar(acao: "pdf" | "imprimir" | "copiar" | "whatsapp") {
     if (!pronto || ocupado || !perfil.nome || !perfil.local) return;
     ocupar(true);
     avisar("");
@@ -83,6 +148,31 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
     try {
       await conferirRecibo(o);
       if (!ref.current?.open) return;
+      if (multi) {
+        if (!via || !versao) throw Error();
+        const { data, error } = await supabase.rpc("ritmeia_recibo", {
+          p_ordem: o.id,
+          p_revisao: o.revisao,
+          p_perfil: versao,
+        });
+        if (error || data?.chave !== via.chave || usuarioDaOficina() !== conta) throw Error();
+      }
+      if (acao === "pdf" && via) {
+        const { montarPdf } = await import("@/lib/pdf-recibo");
+        const arquivo = await montarPdf(o, perfil, via, via.url);
+        await conferirRecibo(o);
+        if (!ref.current?.open || usuarioDaOficina() !== conta) return;
+        const href = URL.createObjectURL(
+          new Blob([new Uint8Array(arquivo)], { type: "application/pdf" }),
+        );
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = "Recibo-" + via.numero + ".pdf";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(href), 60000);
+        informar("PDF gerado. Confira os downloads do aparelho.");
+        return;
+      }
       if (acao === "imprimir") {
         document.body.setAttribute("data-imprimir-recibo", "");
         try {
@@ -94,7 +184,14 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
       }
       const texto = [
         "RECIBO DE PAGAMENTO · SEM VALOR FISCAL",
+        via
+          ? via.numero +
+            " · " +
+            new Date(via.emitido).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })
+          : "",
         perfil.nome,
+        perfil.endereco,
+        perfil.contato,
         perfil.cnpj ? "CNPJ " + perfil.cnpj : "",
         perfil.local,
         o.numero + " · " + [o.tipoMaquina, o.marca, o.modelo].filter(Boolean).join(" "),
@@ -110,6 +207,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
         ),
         textoGarantia(o),
         "Total pago: " + moeda(total(o)),
+        via ? "Conferir recibo " + via.url : "",
         "Este recibo não substitui a nota fiscal.",
       ]
         .filter(Boolean)
@@ -160,11 +258,19 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
         <div>
           <p className="text-lg font-bold">{perfil.nome}</p>
           {perfil.cnpj && <p>CNPJ {perfil.cnpj}</p>}
+          <p>{perfil.endereco}</p>
           <p>{perfil.local}</p>
+          <p>{perfil.contato}</p>
         </div>
       </div>
       <div>
         <p className="font-bold text-xl">Recibo de pagamento</p>
+        {via && (
+          <p>
+            {via.numero} ·{" "}
+            {new Date(via.emitido).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          </p>
+        )}
         <p className="font-semibold">{o.numero} · Sem valor fiscal</p>
       </div>
       <p>
@@ -197,6 +303,14 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
         </p>
       </div>
       {textoGarantia(o) && <p>{textoGarantia(o)}</p>}
+      {via && (
+        <div className="flex gap-2 items-center break-inside-avoid">
+          <img alt="QR Code do recibo" width={120} height={120} src={via.imagem} />
+          <a className="underline" href={via.url} target="_blank" rel="noreferrer">
+            Verificar recibo
+          </a>
+        </div>
+      )}
       <div className="pt-10 text-center break-inside-avoid">
         <p className="border-t border-slate-500 pt-2">Assinatura do responsável</p>
         <p className="mt-3 text-xs">Este recibo não substitui a nota fiscal.</p>
@@ -253,6 +367,7 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
                   cnpj: p.cnpj,
                   logo: p.logo,
                   localidade: p.local,
+                  ...(multi ? { endereco: p.endereco.trim(), contato: p.contato.trim() } : {}),
                   revisao: versao + 1,
                 };
                 const tabela = supabase.from("perfil_oficina");
@@ -313,6 +428,29 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
                 onChange={(e) => editar({ ...edicao, local: e.target.value })}
               />
             </label>
+            {multi && (
+              <>
+                <label>
+                  Endereço da oficina (opcional)
+                  <input
+                    className={campo}
+                    value={edicao.endereco}
+                    maxLength={140}
+                    onChange={(e) => editar({ ...edicao, endereco: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Telefone da oficina (opcional)
+                  <input
+                    className={campo}
+                    type="tel"
+                    value={edicao.contato}
+                    maxLength={30}
+                    onChange={(e) => editar({ ...edicao, contato: e.target.value })}
+                  />
+                </label>
+              </>
+            )}
             <label>
               Logotipo (opcional)
               <input
@@ -374,12 +512,35 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
           </form>
         ) : (
           <>
-            {pronto && (
+            {pronto &&
+              multi &&
+              !via &&
+              (erroRegistro ? (
+                <button
+                  type="button"
+                  className="min-h-12 font-bold"
+                  onClick={() => consultar((n) => n + 1)}
+                >
+                  Recibo indisponível. Tentar novamente
+                </button>
+              ) : (
+                <p role="status">Preparando recibo…</p>
+              ))}
+            {pronto && (!multi || via) && (
               <>
                 <div className="grid gap-2 sm:grid-cols-2">
+                  {via && (
+                    <button
+                      disabled={ocupado}
+                      className="min-h-12 rounded-xl bg-primary text-primary-foreground font-bold"
+                      onClick={() => entregar("pdf")}
+                    >
+                      Baixar PDF
+                    </button>
+                  )}
                   <button
                     disabled={ocupado}
-                    className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary text-primary-foreground font-bold px-2 sm:col-span-2"
+                    className="flex min-h-12 items-center justify-center gap-2 rounded-xl border font-bold px-2 order-last sm:col-span-2"
                     onClick={() => entregar("imprimir")}
                   >
                     <Printer size={18} />
@@ -401,6 +562,16 @@ function Painel({ chave, o }: { chave: string; o: Ordem }) {
                     <Copy size={18} />
                     Copiar recibo
                   </button>
+                  {o.itens.some((i) => i.tipo === "Mão de obra" && i.valor > 0) && (
+                    <a
+                      href="https://www.nfse.gov.br/EmissorNacional/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex min-h-12 rounded-xl border items-center text-center justify-center font-bold"
+                    >
+                      Emitir NFS-e no portal oficial ↗
+                    </a>
+                  )}
                 </div>
                 <p role="status" className="text-sm text-muted-foreground">
                   {ocupado

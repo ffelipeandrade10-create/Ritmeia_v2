@@ -419,3 +419,87 @@ test("administrador confere pendências e confirma suspensão reversível", asyn
   await expect(page.getByText("Aguardando confirmação")).toBeVisible();
   expect(versao).toBe(2);
 });
+
+test("recibo digital no celular, segunda via e histórico", async ({ page }) => {
+  const u = await autenticarTeste(page);
+  const emitido = new Date().toISOString(),
+    chave = "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    registro = { numero: "R-OS-0021-1", valor: 150, emitido, chave };
+  const ordem = {
+    id: "qa-recibo",
+    revisao: 5,
+    user_id: u.id,
+    cliente: "Cliente fictício",
+    numero: "OS-0021",
+    tipo_maquina: "Gerador",
+    problema: "Privado",
+    status: "Pronta",
+    criada_em: emitido,
+    concluida_em: emitido,
+    historico: [],
+    itens: [{ id: "i", descricao: "Ajuste", tipo: "Mão de obra", valor: 150 }],
+    pagamentos: [{ id: "p", forma: "Pix", valor: 150, data: emitido }],
+  };
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.route("https://example.supabase.co/**", (r) => {
+    const req = r.request(),
+      rota = new URL(req.url()).pathname.split("/").pop();
+    if (rota === "ritmeia_conta")
+      return r.fulfill({ json: { oficinas: [{ id: u.id, nome: "Oficina QA" }], exclusao: false } });
+    if (rota === "ordens")
+      return r.fulfill({ json: req.headers()["accept"]?.includes("object") ? ordem : [ordem] });
+    if (rota === "perfil_oficina")
+      return r.fulfill({
+        json: [
+          {
+            user_id: u.id,
+            nome: "Oficina QA",
+            cnpj: "",
+            logo: "",
+            localidade: "São Lourenço",
+            revisao: 1,
+          },
+        ],
+      });
+    if (rota === "ritmeia_recibo") return r.fulfill({ json: registro });
+    if (rota === "ritmeia_recibos")
+      return r.fulfill({ json: [{ ...registro, ordem: ordem.id, invalidado: null }] });
+    return r.fulfill({ json: [] });
+  });
+  await page.goto("/ordens");
+  await page.getByText("Histórico de recibos").click();
+  await page.getByText("Abrir recibo").click();
+  await expect(page.getByRole("link", { name: "Verificar recibo" })).toHaveAttribute(
+    "href",
+    new RegExp(chave),
+  );
+  await expect(page.getByText(/Emitir NFS-e no portal/)).toBeVisible();
+  for (let i = 0; i < 2; i++) {
+    const baixou = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Baixar PDF", exact: true }).click();
+    const arq = await baixou;
+    expect(arq.suggestedFilename()).toBe("Recibo-R-OS-0021-1.pdf");
+    expect(await arq.failure()).toBeNull();
+  }
+});
+test("consulta do recibo sem login permite conferir a situação após estorno", async ({ page }) => {
+  let valido = true;
+  await page.route("https://example.supabase.co/**", (r) =>
+    r.fulfill({
+      json: {
+        valido,
+        numero: "R-OS-0021-1",
+        emissor: "Oficina QA",
+        valor: 150,
+        emitido: new Date().toISOString(),
+      },
+    }),
+  );
+  await page.goto("/login#recibo=cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+  await expect(page.getByText("Recibo vigente")).toBeVisible();
+  await expect(page.getByText("Oficina QA")).toBeVisible();
+  valido = false;
+  await page.reload();
+  await expect(page.getByText(/Recibo invalidado/)).toBeVisible();
+  await expect(page.getByText("Oficina QA")).toHaveCount(0);
+});

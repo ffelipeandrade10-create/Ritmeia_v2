@@ -7,6 +7,7 @@ CREATE TRIGGER ritmeia_oficina BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE 
 \ir ../releases/gestor.sql
 \ir ../releases/pagamento_revisao.sql
 \ir ../releases/administracao.sql
+\ir ../releases/recibos.sql
 SET LOCAL ROLE anon;
 DO $$ BEGIN IF public.ritmeia_cadastro()->>'aberto'<>'false' OR has_function_privilege(current_user,'public.ritmeia_conta()','execute') THEN RAISE EXCEPTION 'cadastro'; END IF; END $$;
 RESET ROLE;
@@ -22,7 +23,7 @@ INSERT INTO auth.users(id,email_confirmed_at,raw_user_meta_data) VALUES
 UPDATE auth.users SET email=CASE WHEN id::text LIKE '2222%' THEN 'gestor@example.org' ELSE 'outro@example.org' END;
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE revisao_inicial bigint; pg uuid:=gen_random_uuid(); a uuid:='11111111-1111-4111-8111-111111111111';b uuid:='22222222-2222-4222-8222-222222222222';
+DECLARE recibo jsonb; revisao_inicial bigint; pg uuid:=gen_random_uuid(); a uuid:='11111111-1111-4111-8111-111111111111';b uuid:='22222222-2222-4222-8222-222222222222';
  filial uuid; v uuid; os uuid; numero_os text; conv uuid; errado uuid; p uuid:=gen_random_uuid();
 BEGIN
  PERFORM set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',true);
@@ -64,6 +65,9 @@ BEGIN
    PERFORM public.ritmeia_receber(os,gen_random_uuid(),40,'Pix',revisao_inicial);
    RAISE EXCEPTION 'Pagamento com revisão antiga';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Ordem alterada antes%' THEN RAISE; END IF; END;
+ INSERT INTO public.perfil_oficina(id,user_id,nome,localidade) VALUES(filial,filial,'Oficina QA','São Lourenço');
+ BEGIN PERFORM public.ritmeia_recibo(os,(SELECT revisao FROM public.ordens WHERE id=os),1); RAISE EXCEPTION 'parcial emitido';
+ EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Confira a ordem%' THEN RAISE; END IF; END;
  errado:=public.ritmeia_convidar_gestor('Outro','outro@example.org');
  conv:=public.ritmeia_convidar_gestor('João',' Gestor@example.org ');
  BEGIN PERFORM public.ritmeia_entrar_equipe(conv); RAISE EXCEPTION 'aceitou e-mail errado';
@@ -86,6 +90,15 @@ BEGIN
  IF NOT EXISTS(SELECT FROM public.ordens WHERE id=os AND status='Entregue' AND jsonb_array_length(pagamentos)=2)
  OR NOT EXISTS(SELECT FROM public.ritmeia_atividade() WHERE nome='João' AND acao='Pagamento ou estorno') THEN RAISE EXCEPTION 'entrega ou atividade'; END IF;
  UPDATE public.ordens SET status='Pronta' WHERE id=os;
+ SELECT revisao INTO revisao_inicial FROM public.ordens WHERE id=os;
+ recibo:=public.ritmeia_recibo(os,revisao_inicial,1);
+ IF public.ritmeia_recibo(os,revisao_inicial,1) IS DISTINCT FROM recibo OR jsonb_array_length(public.ritmeia_recibos())<>1 THEN RAISE EXCEPTION 'duplicado'; END IF;
+ IF public.ritmeia_verificar_recibo((recibo->>'chave')::uuid) IS DISTINCT FROM jsonb_build_object('valido',true,'numero',recibo->>'numero','emissor','Oficina QA','valor',80,'emitido',recibo->>'emitido') THEN RAISE EXCEPTION 'consulta'; END IF;
+ IF public.ritmeia_verificar_recibo(gen_random_uuid()) IS NOT NULL OR has_function_privilege('anon','public.ritmeia_recibos()','execute') THEN RAISE EXCEPTION 'privacidade'; END IF;
+ PERFORM public.ritmeia_estornar_pagamento(os,pg::text,'Ajuste de teste');
+ IF public.ritmeia_verificar_recibo((recibo->>'chave')::uuid)->>'valido' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'estorno'; END IF;
+ PERFORM public.ritmeia_receber(os,gen_random_uuid(),40,'Pix',(SELECT revisao FROM public.ordens WHERE id=os));
+ IF public.ritmeia_recibo(os,(SELECT revisao FROM public.ordens WHERE id=os),1)->>'numero' IS DISTINCT FROM 'R-OS-0001-2' THEN RAISE EXCEPTION 'segunda via'; END IF;
  BEGIN PERFORM public.ritmeia_convidar('X','tecnico'); RAISE EXCEPTION 'convidou técnico';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM<>'Sem permissão' THEN RAISE; END IF; END;
  BEGIN PERFORM public.ritmeia_convidar_gestor('X','x@example.org'); RAISE EXCEPTION 'convidou gestor';
@@ -94,7 +107,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM public.clientes WHERE nome='Balcão') THEN RAISE EXCEPTION 'sem compartilhamento'; END IF;
  DELETE FROM public.equipe_membros WHERE membro=b AND dono=filial;
  PERFORM set_config('request.jwt.claim.sub',b::text,true);
- IF ritmeia_privado.atual() IS NOT NULL OR EXISTS(SELECT FROM public.ritmeia_atividade()) THEN RAISE EXCEPTION 'revogação'; END IF;
+ IF ritmeia_privado.atual() IS NOT NULL OR EXISTS(SELECT FROM public.ritmeia_atividade()) OR public.ritmeia_recibos()<>'[]'::jsonb THEN RAISE EXCEPTION 'revogação'; END IF;
  BEGIN PERFORM public.ritmeia_entrar_equipe(conv); RAISE EXCEPTION 'convite reutilizado';
  EXCEPTION WHEN OTHERS THEN IF SQLERRM NOT LIKE 'Confira o convite%' THEN RAISE; END IF; END;
  PERFORM set_config('request.jwt.claim.sub',a::text,true);
@@ -124,11 +137,11 @@ BEGIN
  SELECT dados INTO STRICT pacote FROM ritmeia_privado.copias
  WHERE dia=(now() AT TIME ZONE 'America/Sao_Paulo')::date
  AND resumo=encode(sha256(convert_to(dados::text,'UTF8')),'hex');
- IF (SELECT count(*) FROM jsonb_object_keys(pacote->'tables'))<>19 OR
+ IF (SELECT count(*) FROM jsonb_object_keys(pacote->'tables'))<>20 OR
  (pacote->'seq') IS DISTINCT FROM (SELECT jsonb_build_object('last_value',last_value,'is_called',is_called) FROM public.oficinia_os_seq)
  THEN RAISE EXCEPTION 'Pacote incompleto'; END IF;
  FOR chave IN SELECT jsonb_object_keys(pacote->'tables') LOOP
-   origem:=format('%I.%I',CASE WHEN chave IN ('oficinas','exclusoes','atividade') THEN 'ritmeia_privado' ELSE 'public' END,chave)::regclass;
+   origem:=format('%I.%I',CASE WHEN chave IN ('oficinas','exclusoes','atividade','recibos') THEN 'ritmeia_privado' ELSE 'public' END,chave)::regclass;
    EXECUTE format('CREATE TEMP TABLE recuperada (LIKE %s)',origem);
    EXECUTE format('INSERT INTO pg_temp.recuperada SELECT * FROM jsonb_populate_recordset(NULL::%s,$1)',origem) USING pacote->'tables'->chave;
    EXECUTE format('SELECT EXISTS(

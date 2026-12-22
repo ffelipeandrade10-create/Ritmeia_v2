@@ -14,6 +14,8 @@ export type Database = {
           user_id: string;
           nome: string;
           localidade: string;
+          contato: string;
+          endereco: string;
           cnpj: string;
           logo: string;
           revisao: number;
@@ -30,6 +32,8 @@ export type Database = {
         Update: {
           nome?: string;
           localidade?: string;
+          contato?: string;
+          endereco?: string;
           cnpj?: string;
           logo?: string;
           revisao?: number;
@@ -468,6 +472,18 @@ export type Database = {
       ritmeia_painel: {
         Args: { p_id: string | null; p_acao: string; p_versao: number | null };
         Returns: import("@/components/Administracao").Painel;
+      };
+      ritmeia_recibo: {
+        Args: { p_ordem: string; p_revisao: number; p_perfil: number };
+        Returns: import("@/lib/pdf-recibo").Registro;
+      };
+      ritmeia_recibos: {
+        Args: Record<never, never>;
+        Returns: import("@/components/HistoricoRecibos").LinhaRecibo[];
+      };
+      ritmeia_verificar_recibo: {
+        Args: { p_chave: string };
+        Returns: import("@/components/ValidarRecibo").Consulta | null;
       };
       ritmeia_conta: { Args: Record<never, never>; Returns: import("@/lib/empresa").Conta };
       ritmeia_nova_oficina: { Args: { p_nome: string }; Returns: string };
